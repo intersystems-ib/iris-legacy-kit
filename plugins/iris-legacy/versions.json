@@ -74,25 +74,25 @@
     }
   },
   "tree-sitter-objectscript": {
-    "version": "1.11.0",
+    "version": "2.0.0",
     "issues": "intersystems/tree-sitter-objectscript",
     "url": "{asset}",
     "assets": {
       "darwin-arm64": {
-        "name": "https://files.pythonhosted.org/packages/22/cc/3fd569baecab16246bde771eefe932288839434f0678d2c0d77e6dae2b17/tree_sitter_objectscript-1.11.0-cp38-abi3-macosx_11_0_arm64.whl",
-        "sha256": "f44f6916b438490564f8fcac88a85453fd097974c2ba86632a55176f73672112"
+        "name": "https://files.pythonhosted.org/packages/b2/3f/d38e710e9c49a644c2bc2bda48c5053bc2e7ee847d155717029d3986b060/tree_sitter_objectscript-2.0.0-cp38-abi3-macosx_11_0_arm64.whl",
+        "sha256": "a9a275aee1a1bc545f3d471ddcb9cea339c162bff93ebd0091cf63542c1e5c25"
       },
       "darwin-x86_64": {
-        "name": "https://files.pythonhosted.org/packages/af/0d/a7012f2267de205cd27c87b43e8124265df7b31d1b5e6f7f4e8b635a0653/tree_sitter_objectscript-1.11.0-cp38-abi3-macosx_10_9_x86_64.whl",
-        "sha256": "d1fc6f2b99d98050f32b90d5dca496fbb385182638ecb9ddc927a9b049886a1d"
+        "name": "https://files.pythonhosted.org/packages/7a/72/4f2deda5135864c7b1edaa674042597b359b137ba78fd7f33d533cfac15c/tree_sitter_objectscript-2.0.0-cp38-abi3-macosx_10_9_x86_64.whl",
+        "sha256": "09f105ee31946dc3f06ffdc39aa1df6a2d14d0101aa57db8ea7911c438f6b0d6"
       },
       "linux-x86_64": {
-        "name": "https://files.pythonhosted.org/packages/98/0d/50d7c194024fe87d4c21e5ed0a2e4969ae881b8dd514a8d13964a1c4b193/tree_sitter_objectscript-1.11.0-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
-        "sha256": "c4501ae3ce752b7cca176ce3bb65b64820b6a10a57282a8def8f28763096dbc4"
+        "name": "https://files.pythonhosted.org/packages/db/88/f727e05c7d99cb8c6c169a108a42d195480d8d5d6cddeef174e45042bf50/tree_sitter_objectscript-2.0.0-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "sha256": "d4f6dae4afda420eab441d5846784a676d92f8410c093b322c8a9ad097ccaf23"
       },
       "linux-aarch64": {
-        "name": "https://files.pythonhosted.org/packages/aa/85/2343e48d8cbfaac781660e6e0343bd8bcd6649bdb14d6f2ece30992e2d49/tree_sitter_objectscript-1.11.0-cp38-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
-        "sha256": "25c9518dbd3ecc6fd0112e3d88023197add42344e36ca6452c6918f4597bc12d"
+        "name": "https://files.pythonhosted.org/packages/f9/d4/90c1d84a4a36a972d929160382cfd1836831df9e2e77ea34f7cb7b722dd6/tree_sitter_objectscript-2.0.0-cp38-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+        "sha256": "6ca259bd5ee8fb15aeee23f75318bc385845118693ed02b5de78146cadafc225"
       }
     }
   }
