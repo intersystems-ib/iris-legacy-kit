@@ -86,7 +86,8 @@ password = "SYS"          # Docker dev stack only. For an existing instance the 
   unless `IRIS_LEGACY_REPORT_TO=upstream` is set (the kit owner's environment only, where
   `IRIS_LEGACY_FINDINGS` points at the owner's findings ledger).
 - `toolset` (optional, default `routines`): the MCP server's profile, any one the pinned
-  iris-interop-dev has (`routines`, `interop`, ...). An `IRIS_TOOLSET` in the environment does
+  iris-interop-dev has (`routines`, `interop`, ...), or `interop,routines` for a project that also
+  has productions (below). An `IRIS_TOOLSET` in the environment does
   not change it. A name the binary does not have stops the server, which then lists the ones it
   has (in `/mcp`, the server shows as failed). Restart Claude Code after changing it.
 
@@ -113,11 +114,12 @@ this one included.
 The [iris-interop-skills](https://github.com/intersystems-ib/iris-interop-skills) plugin is not
 tied to one server: its skills, agents and hooks name tools, never a server. In a project with both
 legacy code and productions, it can therefore run on the kit's server, provided that server also
-serves the interop tools: `"toolset": "interop,routines"`. That needs an iris-interop-dev that
-serves combined profiles
-([iris-interop-dev#579](https://github.com/intersystems-ib/iris-interop-dev/issues/579)). Until
-the kit pins one, such a project cannot run on a single server. Install iris-interop-skills with
-`--scope project` too, so that its hooks stay out of projects that do not use it.
+serves the interop tools: `"toolset": "interop,routines"` in `.claude/iris-legacy.json`
+([iris-interop-dev#579](https://github.com/intersystems-ib/iris-interop-dev/issues/579), since
+0.28.0). That profile serves both tool sets, each tool once. Globals are read-only in it:
+`iris_global` answers `get`, `list` and `walk` and refuses `set`, and `global_preview` and
+`global_kill` are not served. Install iris-interop-skills with `--scope project` too, so that its
+hooks stay out of projects that do not use it.
 
 ## What it contains
 

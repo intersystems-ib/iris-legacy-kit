@@ -150,9 +150,9 @@ sanitizer, and the release watch. Checks against a live IRIS run only when one a
 - A deny rule hides another IRIS server's tools, but the server's process still starts. Only the
   two standard names are denied up front. The bootstrap names any other IRIS server it finds, but
   only on the machine where it runs; on other machines, a server under another name is not caught.
-- A project with both legacy code and productions needs one profile with both tool sets
-  (iris-interop-dev#579). Until the kit pins a binary that has it, such a project needs two
-  servers.
+- In `interop,routines`, the profile for a project with both legacy code and productions
+  (iris-interop-dev#579), globals are read-only: `iris_global` refuses `set`, and
+  `global_preview` and `global_kill` are not served.
 - Plugins with a top-level `bin/` are rejected on claude.ai and Cowork, so the tools install into
   `${CLAUDE_PLUGIN_DATA}` instead.
 - The release watch names platform gaps but does not fill them: a new platform is pinned by hand,
