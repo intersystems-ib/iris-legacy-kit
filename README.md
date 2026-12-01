@@ -42,15 +42,17 @@ and the tool versions it pins.
 Platforms: macOS (arm64, x86_64), Linux (x86_64, arm64) and Windows (x86_64), the five that
 `versions.json` pins. On Windows, [Git for Windows](https://git-scm.com/downloads/win) is
 required: Claude Code runs the kit's hooks in its Git Bash, and without it in PowerShell, where
-they fail. (Claude Code in WSL is Linux to the kit.)
+they fail. If Claude Code does not find Git Bash, set `CLAUDE_CODE_GIT_BASH_PATH` (Claude Code's
+setup page says how). Claude Code in WSL is Linux to the kit.
 
 Requirements: `bash`, `git`, `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/), which
-starts the MCP server and runs the global map; Docker for a project whose IRIS runs in Docker;
-[`gh`](https://cli.github.com/), logged in, to file findings upstream. Network access to GitHub,
-PyPI and the npm registry for the first install. The bootstrap refuses a folder that is not a git
-repository. On Windows, Git for Windows brings `bash`, `git` and `curl`, and Windows' own
-`tar.exe` stands in for `unzip`; add the other two with `winget install jqlang.jq` and
-`winget install astral-sh.uv`, then open a new terminal so that they are on the `PATH`.
+starts the MCP server and runs the global map (on a machine without Python, it downloads one the
+first time); Docker for a project whose IRIS runs in Docker; [`gh`](https://cli.github.com/),
+logged in, to file findings upstream. Network access to GitHub, PyPI and the npm registry for the
+first install. The bootstrap refuses a folder that is not a git repository. On Windows, Git for
+Windows brings `bash`, `git` and `curl`, and Windows' own `tar.exe` stands in for `unzip`; add the
+other two with `winget install jqlang.jq` and `winget install astral-sh.uv`, then open a new
+terminal so that they are on the `PATH`.
 
 Then, in the project, ask Claude to bootstrap it (`/iris-legacy:bootstrap`): it finds the code,
 converts headerless or exported routines, asks whether IRIS runs in Docker (it generates the
