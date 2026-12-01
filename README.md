@@ -35,7 +35,8 @@ claude plugin install iris-legacy@iris-legacy-kit --scope project
 the repo get the same plugin. At the first session start, a hook installs the pinned tools into
 the plugin's data directory (`~/.claude/plugins/data/<plugin id>/`), each checked against the
 sha256 in `plugins/iris-legacy/versions.json`. `/iris-legacy:setup` checks or repeats that.
-Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
+If endpoint protection stops the first install, run `/iris-legacy:setup`: it keeps each download
+whose checksum matches and installs the rest. Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
 and the tool versions it pins.
 
 Platforms: macOS (arm64, x86_64) and Linux (x86_64, arm64), the four that `versions.json` pins.

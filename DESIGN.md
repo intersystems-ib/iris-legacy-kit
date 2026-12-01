@@ -159,3 +159,7 @@ sanitizer, and the release watch. Checks against a live IRIS run only when one a
   once its binary has been run there.
 - `detect` proposes every top-level folder that holds ObjectScript with headers; the skill shows
   the list and the user chooses (`--source-dir` overrides it).
+- Endpoint protection on a managed machine can stop the first install, which downloads binaries
+  and runs them (seen once, cause not established; later runs completed). `setup.sh` does not
+  clear quarantine flags. `/iris-legacy:setup` resumes a stopped install: it keeps each download
+  whose checksum matches.
