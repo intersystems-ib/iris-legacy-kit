@@ -1,8 +1,9 @@
 # Tests: the offline suites on Linux, macOS and Windows (in Git Bash, where Claude Code runs the
 # kit's hooks on Windows), for every pull request and every push to main. The runners have no
-# IRIS, so the live checks skip; tests/install.sh needs the claude CLI and does not run here.
-# setup.sh downloads the pinned tools first and checks each published sha256. Every suite runs,
-# also after another one failed.
+# IRIS, so the live checks skip. setup.sh downloads the pinned tools first, the kit's own jq and uv
+# among them, and checks each published sha256; nothing else installs uv. Every suite runs, also
+# after another one failed. install-windows: install.ps1 as on a student's Windows machine, then
+# Claude Code itself starts the kit's MCP server.
 name: tests
 
 on:
@@ -28,12 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v6
-
-      - name: jq (Windows)
-        if: runner.os == 'Windows'
-        run: command -v jq || choco install jq --no-progress -y
-
       - name: Install the pinned tools
         run: |
           # On Windows, the C:/... form Claude Code gives the hooks.
@@ -41,6 +36,8 @@ jobs:
           [[ "$RUNNER_OS" == Windows ]] && data="$(cygpath -m "$RUNNER_TEMP")/kit-data"
           echo "IRIS_LEGACY_TEST_DATA=$data" >> "$GITHUB_ENV"
           CLAUDE_PLUGIN_DATA="$data" plugins/iris-legacy/scripts/setup.sh
+          # The suites call uv and jq themselves too: the kit's (a runner may have neither).
+          echo "$data/bin" >> "$GITHUB_PATH"
 
       - run: tests/smoke.sh
         if: ${{ !cancelled() }}
@@ -55,3 +52,56 @@ jobs:
       # The release watch is maintainer tooling that runs on the Linux runner (release-watch.yml).
       - run: tests/release-watch.sh
         if: ${{ !cancelled() && runner.os != 'Windows' }}
+
+  install-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install.ps1 in a new project, with no jq on the machine and Git for Windows forced
+        shell: powershell
+        run: |
+          $proj = Join-Path $env:RUNNER_TEMP 'course'
+          New-Item -ItemType Directory -Force $proj | Out-Null
+          git -C $proj init -q
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'jq.exe')) }) -join ';'
+          $env:IRIS_LEGACY_PROJECT = $proj
+          $env:IRIS_LEGACY_MARKETPLACE = $env:GITHUB_WORKSPACE
+          $env:IRIS_LEGACY_FORCE_GIT = '1'
+          & .\install.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "IRIS_LEGACY_PROJECT=$proj" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: again, through irm | iex as the README has it (idempotent)
+        shell: powershell
+        run: |
+          $env:IRIS_LEGACY_MARKETPLACE = $env:GITHUB_WORKSPACE
+          # In a child PowerShell, like the README's one-liner: no script path there, so no exit.
+          $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command 'Get-Content -Raw .\install.ps1 | Invoke-Expression' 2>&1 | Out-String
+          $out
+          if ($out -match '(?m)^failed' -or $out -match 'not fully installed') { exit 1 }
+
+      - name: checks, and Claude Code starts the kit's MCP server
+        shell: powershell
+        run: |
+          $fails = 0
+          function Check($name, [bool]$ok) { if ($ok) { "PASS $name" } else { "FAIL $name"; $script:fails++ } }
+          $bash = [Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', 'User')
+          Check 'Git for Windows installed for this user' (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe'))
+          Check 'CLAUDE_CODE_GIT_BASH_PATH set for the user, to that bash' ($bash -eq (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe'))
+          $claude = Join-Path $HOME '.local\bin\claude.exe'
+          Check 'Claude Code installed' (Test-Path $claude)
+          $s = Get-Content -Raw (Join-Path $env:IRIS_LEGACY_PROJECT '.claude\settings.json') | ConvertFrom-Json
+          Check 'the project enables the plugin' ($s.enabledPlugins.'iris-legacy@iris-legacy-kit' -eq $true)
+          $bin = Join-Path $HOME '.claude\plugins\data\iris-legacy-iris-legacy-kit\bin'
+          foreach ($t in 'jq', 'uv', 'iris-interop-dev', 'ascot', 'ast-grep') { Check "$t.exe installed in the plugin data" (Test-Path (Join-Path $bin "$t.exe")) }
+          # A project the bootstrap would have written, pointing at no IRIS: the server starts anyway.
+          Set-Content -Encoding ascii (Join-Path $env:IRIS_LEGACY_PROJECT '.iris-agentic-dev.toml') "host = `"localhost`"`nweb_port = 1`nnamespace = `"USER`"`n"
+          Set-Content -Encoding ascii (Join-Path $env:IRIS_LEGACY_PROJECT '.claude\iris-legacy.json') '{"sourceDirs": ["src"]}'
+          Push-Location $env:IRIS_LEGACY_PROJECT
+          $list = & $claude mcp list 2>&1 | Out-String
+          Pop-Location
+          $list
+          Check 'claude mcp list: the kit''s server connects' ($list -match '(?m)iris-legacy.*iris.*Connected')
+          if ($fails -gt 0) { exit 1 }

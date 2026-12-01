@@ -6,14 +6,14 @@
 #   globalmap.sh [--summary|--json|--global NAME] [PATH...]
 #
 # With no PATH, it maps the source directories of the kit config, relative to the project root.
-# Needs uv (https://docs.astral.sh/uv/); uv fetches tree-sitter once, checks it against the lock
-# file and caches it.
+# Runs on uv, the machine's or the one setup.sh installed; uv fetches tree-sitter once, checks it
+# against the lock file and caches it.
 set -uo pipefail
 . "$(dirname "$0")/common.sh"
 
 GM="$KIT/tools/globalmap/globalmap.py"
 G=$(grammar_dir)
-command -v uv >/dev/null || { echo "globalmap: uv is not installed (https://docs.astral.sh/uv/)" >&2; exit 1; }
+command -v uv >/dev/null || { echo "globalmap: uv is not installed; run /iris-legacy:setup" >&2; exit 1; }
 [[ -d "$G/tree_sitter_objectscript_routine" ]] || {
   echo "globalmap: the grammar is not installed in $G; run /iris-legacy:setup" >&2; exit 1; }
 
@@ -33,5 +33,5 @@ fi
 
 cd "$ROOT" || exit 1
 sep=:; [[ -n "$WINDOWS" ]] && sep=';'
-PYTHONPATH="$(npath "$G")${PYTHONPATH:+$sep$PYTHONPATH}" exec uv run --quiet --no-project --locked --script "$GM" \
+PYTHONPATH="$(npath "$G")${PYTHONPATH:+$sep$PYTHONPATH}" exec uv run --quiet --no-project --locked --python "$PY_REQ" --script "$GM" \
   ${opts[@]+"${opts[@]}"} "${paths[@]}"
