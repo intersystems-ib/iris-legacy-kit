@@ -36,23 +36,39 @@ the repo get the same plugin. At the first session start, a hook installs the pi
 the plugin's data directory (`~/.claude/plugins/data/<plugin id>/`), each checked against the
 sha256 in `plugins/iris-legacy/versions.json`. `/iris-legacy:setup` checks or repeats that.
 If endpoint protection stops the first install, run `/iris-legacy:setup`: it keeps each download
-whose checksum matches and installs the rest. Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
+whose checksum matches and installs the rest. In that first session the kit's MCP server started
+before its tools were there: the session-start line says so, and reconnecting `iris` in `/mcp` (or
+a new session) starts it. Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
 and the tool versions it pins.
+
+On native Windows, one command does all of it, in PowerShell, in the project's folder, with no
+admin rights:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/intersystems-ib/iris-legacy-kit/main/install.ps1 | iex"
+```
+
+[`install.ps1`](install.ps1) installs Git for Windows for the current user when there is none
+(its installer checked against the sha256 GitHub publishes) and points `CLAUDE_CODE_GIT_BASH_PATH`
+at its Git Bash; installs Claude Code when the `claude` command is missing; in a git repository,
+adds the marketplace and the plugin at project scope as above and installs the kit's tools right
+away, so that the first session starts ready. It keeps what is done: after a failure, run it
+again. Then open a new terminal, which reads the `PATH` and that variable again.
 
 Platforms: macOS (arm64, x86_64), Linux (x86_64, arm64) and Windows (x86_64), the five that
 `versions.json` pins. On Windows, [Git for Windows](https://git-scm.com/downloads/win) is
-required: Claude Code runs the kit's hooks in its Git Bash, and without it in PowerShell, where
-they fail. If Claude Code does not find Git Bash, set `CLAUDE_CODE_GIT_BASH_PATH` (Claude Code's
-setup page says how). Claude Code in WSL is Linux to the kit.
+required (`install.ps1` installs it): Claude Code runs the kit's hooks in its Git Bash, and
+without it in PowerShell, where they fail. If Claude Code does not find Git Bash, set
+`CLAUDE_CODE_GIT_BASH_PATH` (`install.ps1` does). Claude Code in WSL is Linux to the kit.
 
-Requirements: `bash`, `git`, `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/), which
-starts the MCP server and runs the global map (on a machine without Python, it downloads one the
-first time); Docker for a project whose IRIS runs in Docker; [`gh`](https://cli.github.com/),
-logged in, to file findings upstream. Network access to GitHub, PyPI and the npm registry for the
-first install. The bootstrap refuses a folder that is not a git repository. On Windows, Git for
-Windows brings `bash`, `git` and `curl`, and Windows' own `tar.exe` stands in for `unzip`; add the
-other two with `winget install jqlang.jq` and `winget install astral-sh.uv`, then open a new
-terminal so that they are on the `PATH`.
+Requirements: `bash`, `git`, `curl`, `unzip` (on Windows, Git for Windows brings the first three
+and Windows' own `tar.exe` stands in for `unzip`); Docker for a project whose IRIS runs in Docker;
+[`gh`](https://cli.github.com/), logged in, to file findings upstream. The kit brings its own
+`jq` and [`uv`](https://docs.astral.sh/uv/), pinned like its other tools; for its scripts, a `jq`
+or `uv` already on the `PATH` comes first. uv starts the MCP server and runs the global map, on a
+Python 3.10 to 3.14 from the machine, or one it downloads once where there is none (the global
+map's `tree-sitter` has no wheels for 3.15 yet). Network access to GitHub, PyPI and the npm
+registry for the first install. The bootstrap refuses a folder that is not a git repository.
 
 Then, in the project, ask Claude to bootstrap it (`/iris-legacy:bootstrap`): it finds the code,
 converts headerless or exported routines, asks whether IRIS runs in Docker (it generates the
@@ -173,7 +189,7 @@ Its prompt hook still suggests interop skills by keyword on every prompt, routin
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The marketplace: one plugin, `iris-legacy` |
 | `plugins/iris-legacy/.claude-plugin/plugin.json` | Plugin manifest |
-| `plugins/iris-legacy/versions.json` | The only place versions and checksums are pinned: iris-interop-dev, ascot (with the IRIS declarations from its npm package), ast-grep, tree-sitter-objectscript |
+| `plugins/iris-legacy/versions.json` | The only place versions and checksums are pinned: iris-interop-dev, ascot (with the IRIS declarations from its npm package), ast-grep, tree-sitter-objectscript, jq, uv |
 | `plugins/iris-legacy/hooks/hooks.json` | SessionStart: install the tools, then name the findings not filed yet. PostToolUse on edits: compile hook, then lint hook |
 | `plugins/iris-legacy/.mcp.json` | MCP server `iris`: the pinned iris-interop-dev, started in the project root with the project's profile (`toolset`, default `routines`) |
 | `plugins/iris-legacy/scripts/setup.sh` | Installs and checks the pinned tools (`--check`, `--hook`) |
@@ -182,12 +198,13 @@ Its prompt hook still suggests interop skills by keyword on every prompt, routin
 | `plugins/iris-legacy/scripts/report.sh` | The auto-improve loop: findings ledger, dedupe, sanitizer, filing with gh |
 | `plugins/iris-legacy/scripts/bootstrap.sh` | The bootstrap's steps: `detect`, `convert`, `write`, `prove`, `baseline` |
 | `plugins/iris-legacy/scripts/globalmap.sh`, `plugins/iris-legacy/tools/globalmap/` | The global map (tree-sitter), with the pinned grammar and a hash-locked `tree-sitter` |
-| `plugins/iris-legacy/scripts/mcp.py`, `common.sh` | MCP entry point, started by `uv`; shared project and config lookup, Windows paths |
+| `plugins/iris-legacy/scripts/mcp.py`, `common.sh` | MCP entry point, started by the kit's `uv`; shared project and config lookup, Windows paths |
+| `install.ps1` | Windows: Git for Windows, Claude Code, the kit in the project and its tools, in one step |
 | `plugins/iris-legacy/templates/` | What the bootstrap writes: the `CLAUDE.md` block, permissions, `.gitignore` lines, the Docker stack and its scripts |
 | `plugins/iris-legacy/lint/ast-grep/` | The legacy-smell rules and their tests |
 | `plugins/iris-legacy/skills/` | `bootstrap`, `legacy-routines-globals` (idioms), `map-globals`, `characterize` (with `Template.cls`), `report-upstream`, `lint`, `setup` |
 | `tools/release-watch.sh`, `.github/workflows/release-watch.yml` | The release watch (below) |
-| `tests/`, `.github/workflows/tests.yml` | The test suites below, which CI runs on Linux, macOS and Windows; the OMS fixture `hooks.sh` edits; captured GitHub, PyPI and npm answers |
+| `tests/`, `.github/workflows/tests.yml` | The test suites below, which CI runs on Linux, macOS and Windows, and `install.ps1` on Windows up to Claude Code starting the MCP server; the OMS fixture `hooks.sh` edits; captured GitHub, PyPI and npm answers |
 
 ## Tests
 
@@ -199,12 +216,14 @@ CLAUDE_PLUGIN_DATA="$PWD/.test-data" plugins/iris-legacy/scripts/setup.sh    # o
 ```
 
 ```bash
-tests/smoke.sh     # manifests validate; a fresh install from the kept downloads; a re-run changes
-                   # nothing; a wrong checksum is refused. A curl stand-in blocks any network fetch
+tests/smoke.sh     # manifests validate; a fresh install from the kept downloads, also with no jq
+                   # on the machine; a re-run changes nothing; a wrong checksum is refused. A curl
+                   # stand-in blocks any network fetch
 tests/install.sh   # marketplace add and install at project scope in a throwaway project; user settings untouched
-tests/hooks.sh     # 49 checks: the scripted agent mistakes from the OMS evaluation, SARIF output,
+tests/hooks.sh     # 50 checks: the scripted agent mistakes from the OMS evaluation, SARIF output,
                    # ascot never downloading, hook routing, CRLF sources, the MCP server's tool
-                   # list and the profile it takes from the kit config, the smell rules; the 2
+                   # list (started as .mcp.json starts it) and the profile it takes from the kit
+                   # config, the smell rules; the 2
                    # live compile checks run only when the OMS stack answers; 4 more on Windows,
                    # with the C:\ paths Claude Code passes there
 tests/bootstrap.sh # 72 checks: detect, convert, write in both modes, other IRIS servers named,

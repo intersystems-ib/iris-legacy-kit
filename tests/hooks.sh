@@ -184,7 +184,17 @@ else
 fi
 
 echo "== MCP server entry point"
-mcp() { uv run --quiet --no-project --script "$P/scripts/mcp.py" "$@"; }  # as .mcp.json starts it
+# mcp PROJECT_DIR: the server as .mcp.json starts it, with the placeholders Claude Code substitutes
+mcp() {
+  local cmd=() a
+  while IFS= read -r a; do
+    a=${a//'${CLAUDE_PLUGIN_DATA}'/$CLAUDE_PLUGIN_DATA}; a=${a//'${CLAUDE_PLUGIN_ROOT}'/$P}
+    cmd+=("${a//'${CLAUDE_PROJECT_DIR}'/$1}")
+  done < <(jq -r '.mcpServers.iris | .command, .args[]' "$P/.mcp.json" | tr -d '\r')
+  "${cmd[@]}"
+}
+RC=0; OUT=$(jq -r .mcpServers.iris.command "$P/.mcp.json" | tr -d '\r'); ERR=""
+expect ".mcp.json starts the server with the kit's own uv" 0 '^\$\{CLAUDE_PLUGIN_DATA\}/bin/uv$'
 mcp_tools() {  # the tool names the server lists for the fixture project
   (printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kit-test","version":"0"}}}' \

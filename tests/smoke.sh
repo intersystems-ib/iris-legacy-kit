@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Smoke test: manifests validate, setup installs every pinned tool into an empty data directory,
-# a second run downloads nothing, --check and --hook report correctly, and a wrong checksum is
-# refused. Prints PASS/FAIL per check.
+# also on a machine without jq, a second run downloads nothing, --check and --hook report
+# correctly, and a wrong checksum is refused. Prints PASS/FAIL per check.
 #
 # No network: the install starts from the downloads kept in .test-data/dl (made once by
 # `CLAUDE_PLUGIN_DATA="$PWD/.test-data" plugins/iris-legacy/scripts/setup.sh`), and a curl
-# stand-in on PATH refuses anything but file:// URLs, so a download attempt fails the test.
+# stand-in on PATH refuses anything but file:// URLs, so a download attempt fails the test, and uv
+# may not download a Python (setup.sh then finds the machine's).
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN="$KIT/plugins/iris-legacy"
@@ -16,10 +17,13 @@ fails=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 # The versions come from versions.json, so a pin bump needs no change here.
 want() { jq -r --arg t "$1" '.[$t] | (.reports // (.version | ltrimstr("v")))' "$PLUGIN/versions.json"; }
-runs() { [[ "$("$CLAUDE_PLUGIN_DATA/bin/$1" --version 2>/dev/null | awk 'NR == 1 {print $2}')" == "$(want "$1")" ]]; }
+runs() { [[ "$("$CLAUDE_PLUGIN_DATA/bin/$1" --version 2>/dev/null | tr -d '\r' | awk 'NR == 1 {print $2}' | sed 's/^jq-//')" == "$(want "$1")" ]]; }
+# jq reports "jq-1.8.2", the others "name 1.2.3"
+runs_jq() { [[ "$("$CLAUDE_PLUGIN_DATA/bin/jq" --version 2>/dev/null | tr -d '\r')" == "jq-$(want jq)" ]]; }
+TOOLS=$(jq length "$PLUGIN/versions.json")
 listing() { ls -l "$CLAUDE_PLUGIN_DATA/dl" | if command -v md5sum >/dev/null; then md5sum; else md5; fi; }
 
-if [[ $(find "$CACHE" -maxdepth 1 -type f ! -name '*.part' 2>/dev/null | wc -l) -lt 4 ]]; then
+if [[ $(find "$CACHE" -maxdepth 1 -type f ! -name '*.part' 2>/dev/null | wc -l) -lt $TOOLS ]]; then
   echo "FAIL no kept downloads in $CACHE. Make them once with:"
   echo "  CLAUDE_PLUGIN_DATA=\"${CACHE%/dl}\" $PLUGIN/scripts/setup.sh"
   exit 1
@@ -33,7 +37,7 @@ echo "smoke.sh: blocked a network download: \$*" >&2
 exit 99
 EOF
 chmod +x "$WORK/nonet/curl"
-export PATH="$WORK/nonet:$PATH"
+export PATH="$WORK/nonet:$PATH" UV_PYTHON_DOWNLOADS=never
 
 if command -v claude >/dev/null; then
   check "marketplace validates (strict)" 'claude plugin validate --strict "$KIT" >"$WORK/v1" 2>&1'
@@ -48,20 +52,53 @@ check "--check on an empty data dir exits 1" '! "$PLUGIN/scripts/setup.sh" --che
 mkdir -p "$CLAUDE_PLUGIN_DATA/dl" && find "$CACHE" -maxdepth 1 -type f ! -name '*.part' -exec cp {} "$CLAUDE_PLUGIN_DATA/dl/" \;
 check "install succeeds" '"$PLUGIN/scripts/setup.sh" >"$WORK/i1" 2>&1'
 cat "$WORK/i1"
-check "every tool installed" '[[ $(grep -c "^installed" "$WORK/i1") -eq 4 ]]'
+check "every tool installed" '[[ $(grep "^installed" "$WORK/i1" | grep -vc " python ") -eq $TOOLS ]]'
+check "a Python for the MCP server and the global map" 'grep -Eq "^(ok|installed) +python " "$WORK/i1"'
 check "no network download attempted" '! grep -q "blocked a network download" "$WORK/i1"'
 check "no sg alias installed" '[[ ! -e "$CLAUDE_PLUGIN_DATA/bin/sg" ]]'
 check "iris-interop-dev runs, at the pinned version" 'runs iris-interop-dev'
 check "ascot runs, at the pinned version" 'runs ascot'
 check "ast-grep runs, at the pinned version" 'runs ast-grep'
+check "jq runs, at the pinned version" 'runs_jq'
+check "uv runs, at the pinned version" 'runs uv'
 check "ascot declarations installed, from the pinned package" '[[ -s "$CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz" && "$(cat "$CLAUDE_PLUGIN_DATA/ascot/declarations.sha512")" == "$(jq -r .ascot.declarations.sha512 "$PLUGIN/versions.json")" ]]'
 check "grammar unpacked" '[[ -f "$CLAUDE_PLUGIN_DATA/grammars/tree-sitter-objectscript-$(want tree-sitter-objectscript)/tree_sitter_objectscript_routine/$(source "$PLUGIN/scripts/common.sh" && echo "$GRAMMAR_LIB")" ]]'
 
 before=$(listing)
-check "second run reports ok for all" '"$PLUGIN/scripts/setup.sh" >"$WORK/i2" 2>&1 && [[ $(grep -c "^ok" "$WORK/i2") -eq 4 ]]'
+check "second run reports ok for all" '"$PLUGIN/scripts/setup.sh" >"$WORK/i2" 2>&1 && [[ $(grep -c "^ok" "$WORK/i2") -eq $((TOOLS + 1)) ]]'
 check "second run downloaded nothing" '[[ "$(listing)" == "$before" ]]'
 check "--check exits 0 when installed" '"$PLUGIN/scripts/setup.sh" --check >/dev/null 2>&1'
 check "--hook prints one ready line" '[[ "$("$PLUGIN/scripts/setup.sh" --hook)" == "iris-legacy kit: tools ready in "* ]]'
+
+# No jq on the machine: setup.sh reads the jq pin without jq (jq_pin), installs that jq first,
+# then the rest. jq_pin must read what jq reads, for every platform.
+# jq_pin and jq, for every platform (CRs dropped: jq.exe ends its lines with CRLF without -b).
+jq_pin_vs_jq() (
+  for p in $(jq -r ".jq.assets | keys[]" "$PLUGIN/versions.json" | tr -d '\r'); do
+    a=$(source "$PLUGIN/scripts/common.sh" && jq_pin "$p")
+    b=$(jq -r --arg p "$p" '.jq as $x | $x.assets[$p] as $a | ($x.url | sub("[{]version[}]"; $x.version) | sub("[{]asset[}]"; $a.name)) + " " + $a.sha256' "$PLUGIN/versions.json" | tr -d '\r')
+    [[ "$a" == "$b" ]] || { echo "    $p: jq_pin '$a', jq '$b'"; exit 1; }
+  done
+)
+check "jq_pin reads the jq pin as jq does, for every platform" 'jq_pin_vs_jq'
+# The PATH without jq: directories that hold one are left out, except the system's own, which are
+# replaced by a copy made of links to everything in them but jq.
+nojq=""
+IFS=: read -ra dirs <<<"$PATH"
+for d in "${dirs[@]}"; do
+  if [[ ! -e "$d/jq" && ! -e "$d/jq.exe" ]]; then nojq="$nojq:$d"
+  elif [[ "$d" == /usr/bin || "$d" == /bin ]]; then
+    mkdir -p "$WORK/shadow$d" && for f in "$d"/*; do [[ "${f##*/}" == jq ]] || ln -s "$f" "$WORK/shadow$d/" 2>/dev/null; done
+    nojq="$nojq:$WORK/shadow$d"
+  fi
+done
+cp -R "$PLUGIN" "$WORK/nojq-kit"
+jq --arg c "$CACHE" '.jq.url = "file://\($c)/{asset}"' "$PLUGIN/versions.json" | tr -d '\r' >"$WORK/nojq-kit/versions.json"
+export CLAUDE_PLUGIN_DATA="$WORK/data-nojq"
+mkdir -p "$CLAUDE_PLUGIN_DATA/dl" && find "$CACHE" -maxdepth 1 -type f ! -name '*.part' ! -name 'jq-*' -exec cp {} "$CLAUDE_PLUGIN_DATA/dl/" \;
+check "the test PATH has no jq" '! PATH="${nojq#:}" "$BASH" -c "command -v jq" >/dev/null'
+check "no jq: setup installs the pinned jq, then the rest" 'PATH="${nojq#:}" "$WORK/nojq-kit/scripts/setup.sh" >"$WORK/n1" 2>&1 && runs_jq'
+grep -v "^ok" "$WORK/n1"
 
 # A wrong pinned checksum must be refused, and the hook must still exit 0. The "download" is a
 # file:// copy of the kept archive, so the checksum check runs on real bytes without network.

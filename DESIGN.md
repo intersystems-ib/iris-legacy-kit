@@ -40,8 +40,21 @@ the hook input). `common.sh` turns those into Git Bash paths, and back with `npa
 native program reads a path from a file (the ast-grep config); it runs `jq` with `-b`, since
 jq.exe ends its lines with CRLF otherwise, and the tools get their `.exe`. Claude Code starts an
 MCP server without a shell, and on Windows only a real program can be started that way, so the
-server starts through `uv run --script scripts/mcp.py` on every platform. `.gitattributes` keeps
-LF in a Windows checkout: Git Bash cannot run a script with CRLF line endings.
+server starts through the kit's own uv, `${CLAUDE_PLUGIN_DATA}/bin/uv run --script
+scripts/mcp.py`, on every platform (Windows finds `uv.exe` for `uv`). `.gitattributes` keeps LF in
+a Windows checkout: Git Bash cannot run a script with CRLF line endings. A running `.exe` cannot
+be replaced on Windows, so `setup.sh` renames the old one aside first: the MCP server runs uv
+and iris-interop-dev while the SessionStart hook updates them. `install.ps1` does what a Windows
+machine needs before the first session (Git for Windows, Claude Code, the kit and its tools).
+
+**What the machine must have.** Little: bash, git, curl and unzip (Windows: Git for Windows, whose
+curl, and Windows' own `tar.exe`). jq and uv are pinned and installed like the other tools, so a
+missing or old one on the machine cannot break a hook or the MCP server; `common.sh` puts the
+kit's `bin` last on the `PATH`, after the machine's own. `setup.sh` reads versions.json with jq,
+so on a machine without one it reads the jq pin with awk first (`jq_pin`), installs that jq,
+then the rest. It also makes sure uv has a Python 3.10 to 3.14 (it downloads one where there is
+none): `tree-sitter` 0.26.0, the global map's dependency, has no wheels for 3.15, and building it
+from source needs a C compiler.
 
 ## 2. What goes where
 
@@ -52,7 +65,7 @@ LF in a Windows checkout: Git Bash cannot run a script with CRLF line endings.
 | Compile hook | yes, reads the project's connection file through `CLAUDE_PROJECT_DIR` | no |
 | Lint hook (ascot filter + new smells only) | yes, filter overridable in the kit config | baseline only |
 | MCP server (iris-interop-dev, `routines` unless the kit config names another profile) | yes | connection file `.iris-agentic-dev.toml` |
-| Binaries (iris-interop-dev, ascot and its IRIS declarations, ast-grep, grammars) | installed by a SessionStart hook into `${CLAUDE_PLUGIN_DATA}`, checksums from `versions.json` | no |
+| Binaries (iris-interop-dev, ascot and its IRIS declarations, ast-grep, grammars, jq, uv) | installed by a SessionStart hook into `${CLAUDE_PLUGIN_DATA}`, checksums from `versions.json` | no |
 | Global map, smell rules | yes | no |
 | Permissions (allow tests and read-only, deny production hosts, hide the tools of IRIS servers under the standard names) | template | yes, `.claude/settings.json` |
 | Marketplace + plugin enablement for teammates | no | yes, `extraKnownMarketplaces` + `enabledPlugins` in `.claude/settings.json` |
@@ -171,7 +184,10 @@ install and its checksums, the scripted agent mistakes the lint hook must catch 
 fixture (and silence on the unchanged tree), hook routing, the MCP server's tool list, the smell
 rules, the bootstrap in both modes, the global map's golden output, the findings loop and its
 sanitizer, and the release watch. Checks against a live IRIS run only when one answers. CI
-(`.github/workflows/tests.yml`) runs them on Linux, macOS and Windows (Git Bash).
+(`.github/workflows/tests.yml`) runs them on Linux, macOS and Windows (Git Bash), with no uv or
+jq but the kit's. On Windows it also runs `install.ps1` as a student would, with no jq on the
+machine and Git for Windows installed for the user, a second time through `iex`, and then has
+Claude Code itself start the kit's MCP server (`claude mcp list`).
 
 ## 7. Known limits
 
@@ -190,11 +206,15 @@ sanitizer, and the release watch. Checks against a live IRIS run only when one a
   once its binary has been run there.
 - `detect` proposes every top-level folder that holds ObjectScript with headers; the skill shows
   the list and the user chooses (`--source-dir` overrides it).
-- Windows needs Git for Windows: without Git Bash, Claude Code runs the hooks in PowerShell,
-  where they fail. CI covers the install, the hooks, the lint checks, the global map, the
-  bootstrap and the MCP server's tool list on Windows; a Claude Code session on Windows and the
-  Docker stack's scripts there are not covered yet. x86_64 only: ascot and iris-interop-dev
-  publish no Windows arm64 build.
+- Windows needs Git for Windows (`install.ps1` installs it): without Git Bash, Claude Code runs
+  the hooks in PowerShell, where they fail. CI covers `install.ps1`, the install, the hooks, the
+  lint checks, the global map, the bootstrap, and Claude Code starting the MCP server on Windows;
+  hooks fired by a Claude Code session there (it needs a login) and the Docker stack's scripts
+  are not covered yet. x86_64 only: ascot and iris-interop-dev publish no Windows arm64 build.
+- In the first session, the MCP server starts before the SessionStart hook has installed the
+  tools, and fails; the hook's line says to reconnect it in `/mcp`. `install.ps1` installs the
+  tools beforehand.
+- uv publishes often, so the release watch proposes uv pin bumps often.
 - The smell rules do not see inside a macro's arguments (grammar 2.0 keeps them as text): a naked
   reference or a `$ZU` call there is not reported. ascot, which has its own parser, still checks
   them; the global map parses them itself.

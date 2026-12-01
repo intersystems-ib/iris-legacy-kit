@@ -5,7 +5,8 @@
 #   CONF   the project's kit config, .claude/iris-legacy.json; a project without it is not a
 #          kit project, and the hooks leave it alone
 #   KIT    the plugin root (this script's parent directory)
-#   BIN    the tools installed by setup.sh, under $CLAUDE_PLUGIN_DATA
+#   BIN    the tools installed by setup.sh, under $CLAUDE_PLUGIN_DATA; also last on the PATH, for
+#          the pinned jq and uv on a machine that has none
 #   EXE    the tools' file suffix: .exe on Windows, else empty
 #
 # Kit config, written by bootstrap.sh write (all keys optional except sourceDirs):
@@ -37,6 +38,9 @@ esac
 upath() { if [[ -n "$WINDOWS" ]]; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
 # npath PATH: a path as a native program reads it from a file (C:/Users/... on Windows)
 npath() { if [[ -n "$WINDOWS" ]]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+# The Python uv runs the global map on: its one dependency, tree-sitter 0.26.0, has wheels for 3.10
+# to 3.14 only, and building it from source needs a C compiler. setup.sh makes sure there is one.
+PY_REQ='>=3.10,<3.15'
 # The grammar wheel's library, which ast-grep loads: a .pyd (a DLL) in the Windows wheel.
 GRAMMAR_LIB=_binding.abi3.so
 [[ -n "$WINDOWS" ]] && GRAMMAR_LIB=_binding.pyd
@@ -45,6 +49,7 @@ ROOT="$(cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null && pwd -P)"
 CONF="$ROOT/.claude/iris-legacy.json"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BIN="${CLAUDE_PLUGIN_DATA:-/nonexistent}/bin"
+PATH="$PATH:$BIN"
 
 # conf JQ_FILTER: read the kit config; empty output when the key or the file is missing
 conf() { [[ -f "$CONF" ]] && jq -r "$1 // empty" "$CONF" 2>/dev/null; }
@@ -60,6 +65,23 @@ in_dirs() {
     case "$1/" in "$ROOT/${d%/}/"*) return 0 ;; esac
   done <<<"$2"
   return 1
+}
+
+# jq_pin PLATFORM: "URL SHA256" of the platform's pinned jq, read from versions.json without jq,
+# for setup.sh to install jq where there is none. versions.json is written by jq: two-space indent,
+# one key per line (LF or CRLF).
+jq_pin() {
+  awk -v p="$1" '
+    function val(s) { sub(/^[^:]*: *"/, "", s); sub(/",? *$/, "", s); return s }
+    { sub(/\r$/, "") }
+    /^  "/ { split($0, a, "\""); tool = a[2]; plat = ""; next }
+    tool != "jq" { next }
+    /^    "version":/ { v = val($0) }
+    /^    "url":/ { u = val($0) }
+    /^      "/ { split($0, a, "\""); plat = a[2] }
+    plat == p && /^        "name":/ { n = val($0) }
+    plat == p && /^        "sha256":/ { s = val($0) }
+    END { if (n != "" && s != "") { gsub(/\{version\}/, v, u); gsub(/\{asset\}/, n, u); print u " " s } }' "$KIT/versions.json"
 }
 
 # grammar_dir: where setup.sh unpacked the pinned tree-sitter-objectscript wheel
