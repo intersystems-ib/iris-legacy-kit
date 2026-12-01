@@ -21,7 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45   # Windows: report.sh alone takes about 18 minutes in Git Bash
     defaults:
       run:
         shell: bash
@@ -52,5 +52,6 @@ jobs:
         if: ${{ !cancelled() }}
       - run: tests/report.sh
         if: ${{ !cancelled() }}
+      # The release watch is maintainer tooling that runs on the Linux runner (release-watch.yml).
       - run: tests/release-watch.sh
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os != 'Windows' }}

@@ -196,11 +196,11 @@ CLAUDE_PLUGIN_DATA="$PWD/.test-data" plugins/iris-legacy/scripts/setup.sh    # o
 tests/smoke.sh     # manifests validate; a fresh install from the kept downloads; a re-run changes
                    # nothing; a wrong checksum is refused. A curl stand-in blocks any network fetch
 tests/install.sh   # marketplace add and install at project scope in a throwaway project; user settings untouched
-tests/hooks.sh     # 45 checks: the scripted agent mistakes from the OMS evaluation, SARIF output,
-                   # ascot never downloading, hook routing, the MCP server's tool list and the
-                   # profile it takes from the kit config, the smell rules; the 2 live compile
-                   # checks run only when the OMS stack answers; 4 more on Windows, with the
-                   # C:\ paths Claude Code passes there
+tests/hooks.sh     # 49 checks: the scripted agent mistakes from the OMS evaluation, SARIF output,
+                   # ascot never downloading, hook routing, CRLF sources, the MCP server's tool
+                   # list and the profile it takes from the kit config, the smell rules; the 2
+                   # live compile checks run only when the OMS stack answers; 4 more on Windows,
+                   # with the C:\ paths Claude Code passes there
 tests/bootstrap.sh # 68 checks: detect, convert, write in both modes, other IRIS servers named,
                    # refusals, idempotence, baseline; prove against the OMS stack when it answers
 tests/skills.sh    # the global map against golden output; the characterize template in IRIS

@@ -24,7 +24,10 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/iris-legacy-hooks.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 PROJ="$WORK/proj"
 cp -R "$KIT/tests/fixtures/oms" "$PROJ"
-(cd "$PROJ" && git init -q && git add -A && git -c user.name=test -c user.email=test@example.com commit -qm fixture)
+# core.autocrlf false: the fixture keeps LF on Windows too, where the runner's git would check
+# files out with CRLF after a reset (the CRLF cases below make their own).
+(cd "$PROJ" && git init -q && git config core.autocrlf false && git add -A \
+   && git -c user.name=test -c user.email=test@example.com commit -qm fixture)
 PROJ="$(cd "$PROJ" && pwd -P)"
 export CLAUDE_PROJECT_DIR="$PROJ"
 
@@ -131,9 +134,20 @@ mv "$PROJ/.claude/iris-legacy.json" "$WORK/conf.json"
 post src/rtn/OMORDL.mac;                 expect "no kit config: hooks stay out of the way" 0
 mv "$WORK/conf.json" "$PROJ/.claude/iris-legacy.json"
 
+echo "== CRLF line ends (a Windows checkout with core.autocrlf)"
+crlf() { perl -pi -e 's/\r?\n/\r\n/' "$PROJ/$1"; }
+crlf src/rtn/OMORD.mac; crlf src/rtn/OMORDL.mac
+lint src/rtn/OMORD.mac;                  expect "unchanged routines with CRLF are silent" 0
+edit src/rtn/OMORD.mac 'print " S \$P(^(ORD),U,5)=\"\"\r\n L +^SORD(ORD)\r\n" if $. == 13'
+lint src/rtn/OMORD.mac;                  expect "CRLF: added smells are reported" 2 'line 13: naked-global-reference' 'line 14: lock-without-timeout'
+[[ $(grep -c '^line ' <<<"$ERR") -eq 2 ]] && echo "PASS CRLF: only the two added smells" || { echo "FAIL CRLF: only the two added smells"; fails=$((fails + 1)); }
+reset
+crlf src/rtn/OMORDL.mac; edit src/rtn/OMORDL.mac 's/^BYDATE ;/BYDAY ;/'
+lint src/rtn/OMORDL.mac;                 expect "CRLF: renamed label, callers reported" 2 'OMORDL\.mac:16:.*A6851'; reset
+
 echo "== Windows paths"
 # Claude Code on Windows puts C:/... paths in the environment and C:\... paths in the hook input.
-if [[ "${OSTYPE:-}" == msys* ]]; then
+if [[ -n "$(source "$P/scripts/common.sh" && echo "$WINDOWS")" ]]; then
   win() { CLAUDE_PROJECT_DIR="$(cygpath -m "$PROJ")" CLAUDE_PLUGIN_DATA="$(cygpath -m "$CLAUDE_PLUGIN_DATA")" \
             run "$1" "$(cygpath -w "$PROJ/$2")" ${3:+"$3"}; }
   edit src/rtn/OMORDL.mac 's/^BYDATE ;/BYDAY ;/'
