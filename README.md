@@ -39,13 +39,18 @@ If endpoint protection stops the first install, run `/iris-legacy:setup`: it kee
 whose checksum matches and installs the rest. Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
 and the tool versions it pins.
 
-Platforms: macOS (arm64, x86_64) and Linux (x86_64, arm64), the four that `versions.json` pins.
-Windows is not supported: there are no Windows pins, so the first install stops there.
+Platforms: macOS (arm64, x86_64), Linux (x86_64, arm64) and Windows (x86_64), the five that
+`versions.json` pins. On Windows, [Git for Windows](https://git-scm.com/downloads/win) is
+required: Claude Code runs the kit's hooks in its Git Bash, and without it in PowerShell, where
+they fail. (Claude Code in WSL is Linux to the kit.)
 
-Requirements: `bash`, `git`, `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/) for the
-global map; Docker for a project whose IRIS runs in Docker; [`gh`](https://cli.github.com/),
-logged in, to file findings upstream. Network access to GitHub, PyPI and the npm registry for the
-first install. The bootstrap refuses a folder that is not a git repository.
+Requirements: `bash`, `git`, `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/), which
+starts the MCP server and runs the global map; Docker for a project whose IRIS runs in Docker;
+[`gh`](https://cli.github.com/), logged in, to file findings upstream. Network access to GitHub,
+PyPI and the npm registry for the first install. The bootstrap refuses a folder that is not a git
+repository. On Windows, Git for Windows brings `bash`, `git` and `curl`, and Windows' own
+`tar.exe` stands in for `unzip`; add the other two with `winget install jqlang.jq` and
+`winget install astral-sh.uv`, then open a new terminal so that they are on the `PATH`.
 
 Then, in the project, ask Claude to bootstrap it (`/iris-legacy:bootstrap`): it finds the code,
 converts headerless or exported routines, asks whether IRIS runs in Docker (it generates the
@@ -171,12 +176,12 @@ Its prompt hook still suggests interop skills by keyword on every prompt, routin
 | `plugins/iris-legacy/scripts/report.sh` | The auto-improve loop: findings ledger, dedupe, sanitizer, filing with gh |
 | `plugins/iris-legacy/scripts/bootstrap.sh` | The bootstrap's steps: `detect`, `convert`, `write`, `prove`, `baseline` |
 | `plugins/iris-legacy/scripts/globalmap.sh`, `plugins/iris-legacy/tools/globalmap/` | The global map (tree-sitter), with the pinned grammar and a hash-locked `tree-sitter` |
-| `plugins/iris-legacy/scripts/mcp.sh`, `common.sh` | MCP entry point; shared project and config lookup |
+| `plugins/iris-legacy/scripts/mcp.py`, `common.sh` | MCP entry point, started by `uv`; shared project and config lookup, Windows paths |
 | `plugins/iris-legacy/templates/` | What the bootstrap writes: the `CLAUDE.md` block, permissions, `.gitignore` lines, the Docker stack and its scripts |
 | `plugins/iris-legacy/lint/ast-grep/` | The legacy-smell rules and their tests |
 | `plugins/iris-legacy/skills/` | `bootstrap`, `legacy-routines-globals` (idioms), `map-globals`, `characterize` (with `Template.cls`), `report-upstream`, `lint`, `setup` |
 | `tools/release-watch.sh`, `.github/workflows/release-watch.yml` | The release watch (below) |
-| `tests/` | The test suites below; the OMS fixture `hooks.sh` edits; captured GitHub, PyPI and npm answers |
+| `tests/`, `.github/workflows/tests.yml` | The test suites below, which CI runs on Linux, macOS and Windows; the OMS fixture `hooks.sh` edits; captured GitHub, PyPI and npm answers |
 
 ## Tests
 
@@ -194,7 +199,8 @@ tests/install.sh   # marketplace add and install at project scope in a throwaway
 tests/hooks.sh     # 45 checks: the scripted agent mistakes from the OMS evaluation, SARIF output,
                    # ascot never downloading, hook routing, the MCP server's tool list and the
                    # profile it takes from the kit config, the smell rules; the 2 live compile
-                   # checks run only when the OMS stack answers
+                   # checks run only when the OMS stack answers; 4 more on Windows, with the
+                   # C:\ paths Claude Code passes there
 tests/bootstrap.sh # 68 checks: detect, convert, write in both modes, other IRIS servers named,
                    # refusals, idempotence, baseline; prove against the OMS stack when it answers
 tests/skills.sh    # the global map against golden output; the characterize template in IRIS

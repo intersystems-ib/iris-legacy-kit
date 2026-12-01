@@ -159,6 +159,11 @@ for t in $TOOLS; do
   summary="$summary, $t $want"
   [[ "$MODE" == --hook ]] || printf '%-10s %s %s\n' "$state" "$t" "$want"
 done
+# uv starts the MCP server (.mcp.json) and runs the global map. It is not pinned or installed here.
+if ! command -v uv >/dev/null; then
+  missing="$missing uv"
+  [[ "$MODE" == --hook ]] || printf '%-10s %s\n' missing "uv, which starts the MCP server (https://docs.astral.sh/uv/)"
+fi
 
 if [[ -n "$missing" ]]; then
   fail "missing or failed:$missing"

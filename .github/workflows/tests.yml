@@ -1,7 +1,8 @@
 # Tests: the offline suites on Linux, macOS and Windows (in Git Bash, where Claude Code runs the
 # kit's hooks on Windows), for every pull request and every push to main. The runners have no
 # IRIS, so the live checks skip; tests/install.sh needs the claude CLI and does not run here.
-# setup.sh downloads the pinned tools first and checks each published sha256.
+# setup.sh downloads the pinned tools first and checks each published sha256. Every suite runs,
+# also after another one failed.
 name: tests
 
 on:
@@ -42,8 +43,14 @@ jobs:
           CLAUDE_PLUGIN_DATA="$data" plugins/iris-legacy/scripts/setup.sh
 
       - run: tests/smoke.sh
+        if: ${{ !cancelled() }}
       - run: tests/hooks.sh
+        if: ${{ !cancelled() }}
       - run: tests/skills.sh
+        if: ${{ !cancelled() }}
       - run: tests/bootstrap.sh
+        if: ${{ !cancelled() }}
       - run: tests/report.sh
+        if: ${{ !cancelled() }}
       - run: tests/release-watch.sh
+        if: ${{ !cancelled() }}

@@ -34,6 +34,15 @@ iris-legacy-kit/
   tests/                                 offline test suites and their fixtures
 ```
 
+**Platforms.** macOS, Linux and native Windows (x86_64), each pinned in `versions.json`. On
+Windows, Claude Code runs shell-form hooks in Git Bash and passes them `C:/...` paths (`C:\...` in
+the hook input). `common.sh` turns those into Git Bash paths, and back with `npath` where a
+native program reads a path from a file (the ast-grep config); it runs `jq` with `-b`, since
+jq.exe ends its lines with CRLF otherwise, and the tools get their `.exe`. Claude Code starts an
+MCP server without a shell, and on Windows only a real program can be started that way, so the
+server starts through `uv run --script scripts/mcp.py` on every platform. `.gitattributes` keeps
+LF in a Windows checkout: Git Bash cannot run a script with CRLF line endings.
+
 ## 2. What goes where
 
 | Piece | In the plugin | Written into the project |
@@ -57,7 +66,7 @@ global, the IRIS container (docker), publish steps, lint switches, codes and dec
 the MCP server's profile (`toolset`). The namespace lives in the connection file only.
 
 **One IRIS server per project.** The kit's server is the project's IRIS server. The profile is a
-project setting, read by `mcp.sh` from the kit config and never from `IRIS_TOOLSET`, so that a
+project setting, read by `mcp.py` from the kit config and never from `IRIS_TOOLSET`, so that a
 variable set for another server cannot change it. Other IRIS servers are hidden rather than
 disabled. `/mcp` disables a server per machine, in `~/.claude.json`.
 `disabledMcpjsonServers` covers only servers from a project `.mcp.json`. A deny rule without a
@@ -140,7 +149,8 @@ network fetches, and a gh stand-in answers searches from captured issues. The su
 install and its checksums, the scripted agent mistakes the lint hook must catch on the OMS
 fixture (and silence on the unchanged tree), hook routing, the MCP server's tool list, the smell
 rules, the bootstrap in both modes, the global map's golden output, the findings loop and its
-sanitizer, and the release watch. Checks against a live IRIS run only when one answers.
+sanitizer, and the release watch. Checks against a live IRIS run only when one answers. CI
+(`.github/workflows/tests.yml`) runs them on Linux, macOS and Windows (Git Bash).
 
 ## 7. Known limits
 
@@ -159,6 +169,11 @@ sanitizer, and the release watch. Checks against a live IRIS run only when one a
   once its binary has been run there.
 - `detect` proposes every top-level folder that holds ObjectScript with headers; the skill shows
   the list and the user chooses (`--source-dir` overrides it).
+- Windows needs Git for Windows: without Git Bash, Claude Code runs the hooks in PowerShell,
+  where they fail. CI covers the install, the hooks, the lint checks, the global map, the
+  bootstrap and the MCP server's tool list on Windows; a Claude Code session on Windows and the
+  Docker stack's scripts there are not covered yet. x86_64 only: ascot and iris-interop-dev
+  publish no Windows arm64 build.
 - Endpoint protection on a managed machine can stop the first install, which downloads binaries
   and runs them (seen once, cause not established; later runs completed). `setup.sh` does not
   clear quarantine flags. `/iris-legacy:setup` resumes a stopped install: it keeps each download

@@ -55,7 +55,7 @@ check "iris-interop-dev runs, at the pinned version" 'runs iris-interop-dev'
 check "ascot runs, at the pinned version" 'runs ascot'
 check "ast-grep runs, at the pinned version" 'runs ast-grep'
 check "ascot declarations installed, from the pinned package" '[[ -s "$CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz" && "$(cat "$CLAUDE_PLUGIN_DATA/ascot/declarations.sha512")" == "$(jq -r .ascot.declarations.sha512 "$PLUGIN/versions.json")" ]]'
-check "grammar unpacked" '[[ -f "$CLAUDE_PLUGIN_DATA/grammars/tree-sitter-objectscript-$(want tree-sitter-objectscript)/tree_sitter_objectscript_routine/_binding.abi3.so" ]]'
+check "grammar unpacked" '[[ -f "$CLAUDE_PLUGIN_DATA/grammars/tree-sitter-objectscript-$(want tree-sitter-objectscript)/tree_sitter_objectscript_routine/$(source "$PLUGIN/scripts/common.sh" && echo "$GRAMMAR_LIB")" ]]'
 
 before=$(listing)
 check "second run reports ok for all" '"$PLUGIN/scripts/setup.sh" >"$WORK/i2" 2>&1 && [[ $(grep -c "^ok" "$WORK/i2") -eq 4 ]]'

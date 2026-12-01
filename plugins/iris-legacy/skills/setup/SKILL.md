@@ -27,4 +27,7 @@ A session-start hook does this automatically; use this skill when it reported a 
    show the message and stop: a checksum mismatch means the download is not the pinned release,
    so never work around it by downloading another version or skipping the check.
 
-Requirements: `jq`, `curl` and `unzip` on the machine.
+Requirements: `jq`, `curl` and `unzip` on the machine, and `uv`, which starts the MCP server
+(setup.sh reports it missing but does not install it). On Windows, Git Bash and Windows' own
+`tar.exe` cover `curl` and `unzip`; `winget install jqlang.jq` and `winget install astral-sh.uv`
+add the other two.
