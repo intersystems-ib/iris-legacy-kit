@@ -8,6 +8,14 @@ set sc = ##class(Security.Users).Get("_SYSTEM",.p)
 set p("ChangePassword")=0,p("PasswordNeverExpires")=1
 do ##class(Security.Users).Modify("_SYSTEM",.p)
 
+; --- Licence units: a web session holds a connection on its user's licence unit until it ends or
+; --- times out, and IRIS keeps an /api/atelier session for 3600 s. The kit's scripts and
+; --- iris-interop-dev end their sessions (IRISLogout=end); 60 s is the safety net for a client that
+; --- does not (an older tool, a script, a poller), so an hour of edits cannot use up a key that
+; --- counts users. VS Code and the tools log in again when they need to.
+kill pa set sc=##class(Security.Applications).Get("/api/atelier",.pa) set pa("Timeout")=60 set sc=##class(Security.Applications).Modify("/api/atelier",.pa)
+write "/api/atelier session timeout: ",pa("Timeout"),!
+
 ; --- Namespace __NS__: routines and classes in __NS__-CODE, globals in __NS__-DATA.
 do $SYSTEM.OBJ.Load("/opt/irisbuild/Installer.cls", "ck")
 set vars("Namespace")="__NS__"

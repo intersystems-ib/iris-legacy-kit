@@ -74,6 +74,20 @@ tool name (`mcp__iris-interop-dev`) hides every tool of that server, whatever sc
 it, and it travels with the project. Measured on Claude Code 2.1.289: with the rule, none of the
 36 tools of a user-scope `iris-interop-dev` were in the session's tool list.
 
+**Licence units.** On a key that counts users, IRIS gives each user name and client address one
+unit, shared by up to 25 connections; from the 26th, each connection takes a unit of its own. An
+authenticated web session is a connection until it ends or times out, and IRIS keeps an
+`/api/atelier` session for 3600 s. A client that never ends its sessions therefore uses up a
+64-user key within an hour of edits. So every HTTP client the kit runs ends its sessions:
+iris-interop-dev (since 0.30.0, which the kit pins) logs out when each command ends, so each
+compile hook run leaves no session, and its MCP server keeps one. `bootstrap.sh prove` and the
+Docker stack's `scripts/check.sh` keep one cookie jar per run and send `IRISLogout=end` on exit,
+for each web application that gave them a session (Atelier, and the portal for `check.sh`). The
+Docker template also sets the `/api/atelier` session timeout to 60 s, as a safety net for any
+other client. Measured on IRIS Community 2026.1: `check.sh` left 3 open sessions per run, `prove`
+3, `up.sh` 6; now none. On an existing instance the kit changes no server setting, so the
+instance's own timeout applies.
+
 ## 3. Bootstrap (`/iris-legacy:bootstrap`)
 
 1. **Find the code:** `.mac/.int/.inc/.cls` with headers; offer conversion for headerless
@@ -86,7 +100,7 @@ it, and it travels with the project. Measured on Claude Code 2.1.289: with the r
    `.claude/settings.json` (permissions, marketplace, plugin enabled), `.gitignore` lines.
 4. **Prove the loop:** install the tools, check Atelier REST, compile one document, make a
    deliberate compile error in a scratch routine and confirm the hook's message reaches Claude,
-   then delete the probe.
+   then delete the probe and end the Atelier session.
 5. **Baseline:** global map summary and lint baseline (counts of smells and filtered ascot hits).
 6. **Show the diff;** commit nothing.
 

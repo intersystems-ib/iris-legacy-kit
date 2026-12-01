@@ -439,7 +439,11 @@ prove() {
   base="${scheme:-http}://$host:$port${prefix:+/$prefix}/api/atelier"
   # Credentials on stdin (curl -K -), never on the command line.
   cred() { local u=${user//\\/\\\\} p=${pass//\\/\\\\}; u=${u//\"/\\\"}; p=${p//\"/\\\"}; printf 'user = "%s:%s"\n' "$u" "$p"; }
-  http() { cred | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -K - "$@"; }
+  # One cookie jar, so these calls share one session, and IRISLogout=end ends it on exit: each open
+  # session holds a connection on the user's licence unit until it ends or times out.
+  PROVE_JAR=$(mktemp) PROVE_BASE=$base PROBE_FILE=""
+  trap 'grep -q CSPSESSIONID "$PROVE_JAR" && curl -s -o /dev/null --max-time 10 -b "$PROVE_JAR" "$PROVE_BASE/?IRISLogout=end"; rm -f "$PROVE_JAR" "${PROBE_FILE:-}"' EXIT
+  http() { cred | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -b "$PROVE_JAR" -c "$PROVE_JAR" -K - "$@"; }
 
   local c
   c=$(http "$base/"); [[ $c == 200 ]] && ok "Atelier REST answers at $base" || no "Atelier REST at $base: HTTP $c (000: not reachable; 401: credentials; 404: no /api on that web server)"
@@ -450,7 +454,7 @@ prove() {
   local dir name file payload out rc
   dir=$(source_dirs | head -1); name="ZZKITPROBE$$"; file="$ROOT/$dir/$name.mac"
   [[ -e "$file" ]] && die "$file exists"
-  PROBE_FILE=$file; trap 'rm -f "${PROBE_FILE:-}"' EXIT
+  PROBE_FILE=$file
   payload=$(jq -nc --arg f "$file" --arg c "$ROOT" '{hook_event_name: "PostToolUse", tool_name: "Write", tool_input: {file_path: $f}, cwd: $c}')
   printf 'ROUTINE %s\n%s ; iris-legacy kit probe, deleted again by bootstrap.sh prove\n quit\n' "$name" "$name" >"$file"
   out=$("$KIT/scripts/post-edit.sh" <<<"$payload" 2>&1); rc=$?

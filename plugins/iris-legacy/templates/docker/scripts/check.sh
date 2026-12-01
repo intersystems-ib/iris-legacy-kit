@@ -9,8 +9,20 @@ cd "$(dirname "$0")/.."
 [[ -f .env ]] && { set -a; . ./.env; set +a; }
 PORT="${WEBGATEWAY_HTTP_PORT:-__WEB_PORT__}"; NS="${IRIS_NAMESPACE:-__NS__}"
 BASE="http://localhost:${PORT}"
+# One cookie jar, so the calls share one session per web application, and those sessions end on
+# exit: each open session holds a connection on the user's licence unit until it ends or times
+# out. IRISLogout=end on a page of the application ends the session its cookie names. It is sent
+# only for an application that gave this run a session: without a cookie, the portal would open a
+# login session of its own.
+JAR=$(mktemp)
+logout() {
+  grep -q 'UP-api-atelier-' "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "$BASE/api/atelier/?IRISLogout=end"
+  grep -q 'UP-csp-sys-' "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "$BASE/csp/sys/UtilHome.csp?IRISLogout=end"
+  rm -f "$JAR"
+}
+trap logout EXIT
 # Dev-only credentials, passed on stdin so they stay off the command line.
-code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 -b "$JAR" -c "$JAR" -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
 
 attempts=1; [[ "${1:-}" == "--wait" ]] && attempts=24
 for ((i = 1; i <= attempts; i++)); do
