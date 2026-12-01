@@ -210,7 +210,8 @@ tests/hooks.sh     # 49 checks: the scripted agent mistakes from the OMS evaluat
 tests/bootstrap.sh # 72 checks: detect, convert, write in both modes, other IRIS servers named,
                    # refusals, idempotence, baseline, the Docker stack's check.sh ending its IRIS
                    # sessions; prove against the OMS stack when it answers
-tests/skills.sh    # the global map against golden output; the characterize template in IRIS
+tests/skills.sh    # the global map against golden output, globals in macro arguments; the
+                   # characterize template in IRIS
 tests/report.sh    # 57 checks, offline: this month's real findings replay as duplicates; new ones
                    # file once, to the right repo per mode; customer names are blocked
 tests/release-watch.sh  # offline: the release watch against captured GitHub, PyPI and npm

@@ -40,6 +40,12 @@ assumed not to move the naked indicator.
 Indirect references (@X) cannot be resolved statically; the map lists them with the
 global names that appear as string literals in the same label, as candidates.
 
+Macro arguments ($$$AssertEquals(x, ^G(1))): since tree-sitter-objectscript 2.0 the grammar keeps
+them as text (a macro substitutes text, so its arguments need not be expressions). The map parses
+that text as an argument list, in place, so a global named in a macro argument is mapped like any
+other; an argument that is not an expression on its own (a command, a fragment) is skipped. The
+macro's expansion is not known: a global the macro's definition names is not seen.
+
 Static analysis only: it does not see globals reached through local copies
 (S X=^G(1) ... $P(X,U,2)), through other routines' parameters, or built at run time.
 """
@@ -49,6 +55,7 @@ import argparse
 import json
 import re
 import sys
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -67,6 +74,8 @@ GRAMMAR = f"tree-sitter-objectscript {metadata.version('tree-sitter-objectscript
 ROUTINE_LANG = Language(ts_routine.language_objectscript_routine())
 UDL_LANG = Language(ts_udl.language_objectscript_udl())
 ROUTINE_EXT = {".mac", ".int", ".inc", ".rtn"}
+# A routine line whose arguments are expressions: a macro's argument text is parsed as its arguments.
+MACRO_ARGS_PREFIX = b" w $lb("
 
 # Intrinsic functions, keyed by every spelling, mapped to a canonical name.
 FN_ALIASES = {
@@ -127,6 +136,27 @@ def method_args(n: Node) -> list[Node]:
     return [c for c in n.children if c.type == "method_arg"]
 
 
+def split_args(text: bytes) -> list[tuple[int, bytes]]:
+    """Top-level arguments of an argument list, each with its offset; a comma inside a string or
+    parentheses does not split."""
+    out, depth, in_str, start = [], 0, False, 0
+    for i, ch in enumerate(text + b","):
+        if ch == ord('"'):
+            in_str = not in_str
+        elif in_str:
+            continue
+        elif ch in b"([{":
+            depth += 1
+        elif ch in b")]}":
+            depth -= 1
+        elif ch == ord(",") and depth == 0:
+            arg = text[start:i]
+            if arg.strip():
+                out.append((start + len(arg) - len(arg.lstrip()), arg.strip()))
+            start = i + 1
+    return out
+
+
 def render_sub(src: bytes, n: Node) -> tuple[str, bool]:
     """(rendered subscript, is_literal)"""
     t = node_text(src, n).strip()
@@ -151,6 +181,8 @@ class Mapper:
         is_cls = path.suffix.lower() == ".cls"
         tree = Parser(UDL_LANG if is_cls else ROUTINE_LANG).parse(src)
         self.src, self.rel, self.lines = src, rel, src.decode("utf-8", "replace").split("\n")
+        self.base = 0                     # the file's byte at self.src's byte 0 (a macro-argument parse)
+        self.line_starts = [0] + [m.end() for m in re.finditer(b"\n", src)]
         self.unit = path.stem
         self.label = ""
         self.last: Ref | None = None      # last global reference, for naked resolution
@@ -169,6 +201,13 @@ class Mapper:
             cands = sorted(set(self.literals.get(label, [])))
             ref.notes.append("candidates from string literals in this label: " + ", ".join(cands) if cands
                              else "no global named in string literals in this label")
+
+    def where(self, n: Node) -> tuple[int, int]:
+        """1-based line and column (in bytes, as tree-sitter counts) of a node in the file, also for a
+        node of a macro-argument parse."""
+        b = self.base + n.start_byte
+        row = bisect_right(self.line_starts, b) - 1
+        return row + 1, b - self.line_starts[row] + 1
 
     @staticmethod
     def walk_nodes(n: Node):
@@ -197,9 +236,9 @@ class Mapper:
             kw = n.children[0] if n.children else None
             has_target = any(c.type in ("do_parameter", "goto_argument", "xecute_argument") for c in n.children)
             if has_target:
-                self.between.append(f"{node_text(self.src, kw) if kw else t} at line {n.start_point[0] + 1}")
+                self.between.append(f"{node_text(self.src, kw) if kw else t} at line {self.where(n)[0]}")
         elif t == "extrinsic_function":
-            self.between.append(f"$$ call at line {n.start_point[0] + 1}")
+            self.between.append(f"$$ call at line {self.where(n)[0]}")
         elif t == "gvn":
             self.record(n)
         elif t == "set_argument":
@@ -211,6 +250,8 @@ class Mapper:
                     DELIM_VARS[node_text(self.src, tgt).strip()].add(m.group(1))
         elif t == "indirection":
             self.indirect(n)
+        elif t == "statement_in_macro":
+            self.macro_args(n)
 
         if t in ("set_argument", "merge_argument"):
             # the right-hand side is evaluated before the assignment to the left-hand side
@@ -219,6 +260,29 @@ class Mapper:
             kids = n.children
         for c in kids:
             self.visit(c)
+
+    def macro_args(self, n: Node) -> None:
+        """A macro's arguments, kept as text by the grammar: parsed as one argument list, or, when that
+        fails, each argument alone, skipping those that are not expressions. Line breaks become spaces
+        (same length), so positions map back to the file."""
+        text = self.src[n.start_byte:n.end_byte].replace(b"\r", b" ").replace(b"\n", b" ")
+        if text.strip() and not self.visit_args(n.start_byte, text):
+            for start, arg in split_args(text):
+                self.visit_args(n.start_byte + start, arg)
+
+    def visit_args(self, start: int, text: bytes) -> bool:
+        """Parse text (at byte start of self.src) as an argument list and visit it in place."""
+        snippet = MACRO_ARGS_PREFIX + text + b")\n"
+        tree = Parser(ROUTINE_LANG).parse(snippet)
+        if tree.root_node.has_error:
+            return False
+        saved = self.src, self.base
+        self.src, self.base = snippet, self.base + start - len(MACRO_ARGS_PREFIX)
+        try:
+            self.visit(tree.root_node)
+        finally:
+            self.src, self.base = saved
+        return True
 
     def enter_label(self, name: str, reset: bool) -> None:
         self.label = name
@@ -311,8 +375,8 @@ class Mapper:
             m = re.match(r"\^(?:\|[^|]*\||\[[^\]]*\])?([%A-Za-z][A-Za-z0-9.]*)", text)
             glob = m.group(1) if m else ""
         op, piece, delim, notes = self.context(n)
-        line = n.start_point[0] + 1
-        ref = Ref(file=self.rel, unit=self.unit, label=self.label, line=line, col=n.start_point[1] + 1,
+        line, col = self.where(n)
+        ref = Ref(file=self.rel, unit=self.unit, label=self.label, line=line, col=col,
                   text=text, glob=glob, subs=subs, pattern="", shape="", op=op, piece=piece, delim=delim,
                   naked=naked, notes=notes, source=self.lines[line - 1].strip()[:160])
         if op == "set" and not piece:
@@ -365,9 +429,9 @@ class Mapper:
         if p is not None and p.type in ("line_ref", "routine_tag_call", "do_parameter", "goto_argument"):
             return
         op, piece, delim, notes = self.context(n)
-        line = n.start_point[0] + 1
+        line, col = self.where(n)
         text = node_text(self.src, n)
-        ref = Ref(file=self.rel, unit=self.unit, label=self.label, line=line, col=n.start_point[1] + 1,
+        ref = Ref(file=self.rel, unit=self.unit, label=self.label, line=line, col=col,
                   text=text, glob="", subs=[], pattern=text, shape="@", op=op, piece=piece, delim=delim,
                   notes=notes + ["indirect: the name is computed at run time"],
                   source=self.lines[line - 1].strip()[:160])
@@ -575,7 +639,8 @@ def main(argv: list[str] | None = None) -> int:
     files: list[Path] = []
     for p in map(Path, a.paths):
         if p.is_dir():
-            files += sorted(f for f in p.rglob("*") if f.suffix.lower() in ROUTINE_EXT | {".cls"})
+            # by parts, case-sensitive: the same order on every platform (Windows paths compare ignoring case)
+            files += sorted((f for f in p.rglob("*") if f.suffix.lower() in ROUTINE_EXT | {".cls"}), key=lambda f: f.parts)
         elif p.exists():
             files.append(p)
         else:
