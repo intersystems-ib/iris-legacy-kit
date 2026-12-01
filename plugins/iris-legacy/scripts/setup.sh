@@ -64,14 +64,15 @@ fetch() {  # fetch URL SHA OUT: download unless OUT is already there with the ri
   mv "$3.part" "$3"
 }
 
-# No jq on the PATH (common.sh adds $BIN to it): install the pinned one first.
-if ! command -v jq >/dev/null && [[ "$MODE" != --check ]]; then
+# No jq program on the PATH (common.sh adds $BIN to it): install the pinned one first. type -P,
+# not command -v: on Windows common.sh defines a jq function, which command -v also finds.
+if ! type -P jq >/dev/null && [[ "$MODE" != --check ]]; then
   read -r _url _sha < <(jq_pin "$PLATFORM")
   [[ -n "${_url:-}" ]] || fail "no jq pinned for $PLATFORM"
   fetch "$_url" "$_sha" "$DL/$(basename "$_url")" && install -m 755 "$DL/$(basename "$_url")" "$BIN/jq$EXE" ||
     fail "jq could not be installed"
 fi
-command -v jq >/dev/null || fail "jq is not installed"
+type -P jq >/dev/null || fail "jq is not installed"
 
 # pin TOOL FIELD: version | reports | url | sha256 for this platform ("" when there is none);
 # decl_url | decl_sha512 for the declarations a tool's pin carries (ascot)
@@ -168,7 +169,9 @@ missing="" summary="" fresh=""
 for t in $TOOLS; do
   want=$(pin "$t" reports)
   have=$(installed "$t")
-  if [[ "$have" == "$want" ]]; then
+  if [[ -z "$want" ]]; then
+    state="failed"  # versions.json unreadable: never "ok" because two empty strings match
+  elif [[ "$have" == "$want" ]]; then
     state="ok"
   elif [[ "$MODE" == --check ]]; then
     state="missing"

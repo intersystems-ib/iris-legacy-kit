@@ -63,6 +63,14 @@ function Install-IrisLegacyKit {
     }
     Say 'installed' "Claude Code $claude"
   }
+  # Claude Code's installer leaves its folder off the PATH on some machines and asks for it to be
+  # added by hand: add it for the user.
+  $dir = Split-Path -Parent $claude
+  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+  if (-not (($userPath -split ';') | Where-Object { $_.TrimEnd('\') -ieq $dir.TrimEnd('\') })) {
+    [Environment]::SetEnvironmentVariable('Path', (@($userPath.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';', 'User')
+    Say 'set' "PATH: $dir added (user environment)"
+  }
 
   # 3. The kit, in the project
   if (-not (Test-Path -LiteralPath (Join-Path $project '.git'))) {

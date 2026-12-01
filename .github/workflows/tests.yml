@@ -97,11 +97,17 @@ jobs:
           $bin = Join-Path $HOME '.claude\plugins\data\iris-legacy-iris-legacy-kit\bin'
           foreach ($t in 'jq', 'uv', 'iris-interop-dev', 'ascot', 'ast-grep') { Check "$t.exe installed in the plugin data" (Test-Path (Join-Path $bin "$t.exe")) }
           # A project the bootstrap would have written, pointing at no IRIS: the server starts anyway.
-          Set-Content -Encoding ascii (Join-Path $env:IRIS_LEGACY_PROJECT '.iris-agentic-dev.toml') "host = `"localhost`"`nweb_port = 1`nnamespace = `"USER`"`n"
+          Copy-Item tests\fixtures\oms\.iris-agentic-dev.toml $env:IRIS_LEGACY_PROJECT
           Set-Content -Encoding ascii (Join-Path $env:IRIS_LEGACY_PROJECT '.claude\iris-legacy.json') '{"sourceDirs": ["src"]}'
           Push-Location $env:IRIS_LEGACY_PROJECT
           $list = & $claude mcp list 2>&1 | Out-String
           Pop-Location
           $list
           Check 'claude mcp list: the kit''s server connects' ($list -match '(?m)iris-legacy.*iris.*Connected')
-          if ($fails -gt 0) { exit 1 }
+          if ($fails -gt 0) {
+            # What the server says when started by hand the same way, with the plugin's data dir
+            $env:CLAUDE_PLUGIN_DATA = Split-Path -Parent $bin
+            $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+            $init | & (Join-Path $bin 'uv.exe') run --quiet --no-project --script (Join-Path $env:GITHUB_WORKSPACE 'plugins\iris-legacy\scripts\mcp.py') $env:IRIS_LEGACY_PROJECT 2>&1 | Out-String
+            exit 1
+          }
