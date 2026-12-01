@@ -27,7 +27,7 @@ See [DESIGN.md](DESIGN.md) for how it is put together.
 ## Install
 
 ```bash
-claude plugin marketplace add intersystems-ib/iris-legacy-kit
+claude plugin marketplace add intersystems-ib/iris-legacy-kit --scope project
 claude plugin install iris-legacy@iris-legacy-kit --scope project
 ```
 
@@ -35,9 +35,16 @@ claude plugin install iris-legacy@iris-legacy-kit --scope project
 the repo get the same plugin. At the first session start, a hook installs the pinned tools into
 the plugin's data directory (`~/.claude/plugins/data/<plugin id>/`), each checked against the
 sha256 in `plugins/iris-legacy/versions.json`. `/iris-legacy:setup` checks or repeats that.
+Each [release](https://github.com/intersystems-ib/iris-legacy-kit/releases) lists its changes
+and the tool versions it pins.
 
-Requirements: `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/) for the global map;
-network access to GitHub, PyPI and the npm registry for the first install.
+Platforms: macOS (arm64, x86_64) and Linux (x86_64, arm64), the four that `versions.json` pins.
+Windows is not supported: there are no Windows pins, so the first install stops there.
+
+Requirements: `bash`, `git`, `jq`, `curl`, `unzip`; [`uv`](https://docs.astral.sh/uv/) for the
+global map; Docker for a project whose IRIS runs in Docker; [`gh`](https://cli.github.com/),
+logged in, to file findings upstream. Network access to GitHub, PyPI and the npm registry for the
+first install. The bootstrap refuses a folder that is not a git repository.
 
 Then, in the project, ask Claude to bootstrap it (`/iris-legacy:bootstrap`): it finds the code,
 converts headerless or exported routines, asks whether IRIS runs in Docker (it generates the
@@ -59,6 +66,8 @@ username = "_SYSTEM"
 password = "SYS"          # Docker dev stack only. For an existing instance the bootstrap writes no
                           # credentials: each developer sets IRIS_USERNAME and IRIS_PASSWORD in
                           # .claude/settings.local.json (gitignored)
+container = "app-iris"    # Docker dev stack only: the IRIS container, for the tools that run
+                          # through docker exec
 ```
 
 `.claude/iris-legacy.json`, the kit config:
@@ -69,6 +78,7 @@ password = "SYS"          # Docker dev stack only. For an existing instance the 
   "environment": "docker",
   "tests": { "package": "App.Test" },
   "errors": { "trap": "ERR^APPUTL", "log": "^ERRORS" },
+  "container": "app-iris",
   "publish": [{ "dir": "ui", "command": "scripts/ui.sh" }],
   "lint": { "ascot": true, "smells": true },
   "toolset": "routines"
@@ -77,6 +87,10 @@ password = "SYS"          # Docker dev stack only. For an existing instance the 
 
 - `sourceDirs`: ObjectScript under these is uploaded, compiled and linted after each edit.
   Anything elsewhere is never sent to IRIS.
+- `environment`, `tests`, `errors`, `container`: what the bootstrap found or was told: where IRIS
+  runs (`docker` or `existing`), the `%UnitTest` package, the error trap the code uses and its log
+  global, and the Docker stack's IRIS container. The bootstrap writes `CLAUDE.md` from the same
+  answers; no hook or script reads these keys back.
 - `publish` (optional): a command run from the project root after an edit under `dir`.
 - `lint` (optional): switch either check off, replace the ascot code list with `ascotCodes`, or
   list declarations files for ascot to ask before the kit's with `ascotIris` (for classes IRIS
@@ -118,8 +132,28 @@ serves the interop tools: `"toolset": "interop,routines"` in `.claude/iris-legac
 ([iris-interop-dev#579](https://github.com/intersystems-ib/iris-interop-dev/issues/579), since
 0.28.0). That profile serves both tool sets, each tool once. Globals are read-only in it:
 `iris_global` answers `get`, `list` and `walk` and refuses `set`, and `global_preview` and
-`global_kill` are not served. Install iris-interop-skills with `--scope project` too, so that its
-hooks stay out of projects that do not use it.
+`global_kill` are not served.
+
+Install iris-interop-skills with `--scope project` too. Its session rules and hooks are written
+for productions, and at user scope they run in every project, routine-only ones included. In a
+project with both, its rules and the kit's disagree in three places (checked with
+iris-interop-skills 1.131.0). Say in the project's `CLAUDE.md`, outside the kit's block, which one
+applies:
+
+- **Uploading.** iris-interop-skills says to write a class under `src/` and then `iris_doc` put
+  it. The kit says not to use `iris_doc` put, because its edit hook already uploads and compiles
+  every edit in the source dirs. Following both uploads the same class twice.
+- **IRIS from the shell.** iris-interop-skills says to reach IRIS only through the MCP tools,
+  never `iris session`. The kit's Docker scripts (`scripts/load.sh`, and `scripts/test.sh`, which
+  the kit's `CLAUDE.md` block gives for tests) run `iris session` through `docker exec`.
+  `iris_test` works for both.
+- **Tests.** iris-interop-skills wants a `%UnitTest.TestProduction` test for each production
+  component; the kit's characterization tests are `%UnitTest.TestCase`. Each is right for its
+  code. Its TDD hook looks only at classes in `BS`, `BP`, `BO`, `DT` or `RUL` packages, and only
+  reminds.
+
+Its Write and Edit hooks act only on `.cls` files, so routine edits pass through them unchanged.
+Its prompt hook still suggests interop skills by keyword on every prompt, routine work included.
 
 ## What it contains
 
@@ -128,14 +162,14 @@ hooks stay out of projects that do not use it.
 | `.claude-plugin/marketplace.json` | The marketplace: one plugin, `iris-legacy` |
 | `plugins/iris-legacy/.claude-plugin/plugin.json` | Plugin manifest |
 | `plugins/iris-legacy/versions.json` | The only place versions and checksums are pinned: iris-interop-dev, ascot (with the IRIS declarations from its npm package), ast-grep, tree-sitter-objectscript |
-| `plugins/iris-legacy/hooks/hooks.json` | SessionStart: install the tools. PostToolUse on edits: compile hook, then lint hook |
+| `plugins/iris-legacy/hooks/hooks.json` | SessionStart: install the tools, then name the findings not filed yet. PostToolUse on edits: compile hook, then lint hook |
 | `plugins/iris-legacy/.mcp.json` | MCP server `iris`: the pinned iris-interop-dev, started in the project root with the project's profile (`toolset`, default `routines`) |
 | `plugins/iris-legacy/scripts/setup.sh` | Installs and checks the pinned tools (`--check`, `--hook`) |
 | `plugins/iris-legacy/scripts/post-edit.sh` | Compile hook: upload and compile edits in the source dirs; compile errors back to Claude |
 | `plugins/iris-legacy/scripts/lint.sh` | Lint hook and on-demand checks: filtered ascot, plus legacy smells an edit adds; `--sarif` for CI |
 | `plugins/iris-legacy/scripts/report.sh` | The auto-improve loop: findings ledger, dedupe, sanitizer, filing with gh |
 | `plugins/iris-legacy/scripts/bootstrap.sh` | The bootstrap's steps: `detect`, `convert`, `write`, `prove`, `baseline` |
-| `plugins/iris-legacy/scripts/globalmap.sh`, `tools/globalmap/` | The global map (tree-sitter), with the pinned grammar and a hash-locked `tree-sitter` |
+| `plugins/iris-legacy/scripts/globalmap.sh`, `plugins/iris-legacy/tools/globalmap/` | The global map (tree-sitter), with the pinned grammar and a hash-locked `tree-sitter` |
 | `plugins/iris-legacy/scripts/mcp.sh`, `common.sh` | MCP entry point; shared project and config lookup |
 | `plugins/iris-legacy/templates/` | What the bootstrap writes: the `CLAUDE.md` block, permissions, `.gitignore` lines, the Docker stack and its scripts |
 | `plugins/iris-legacy/lint/ast-grep/` | The legacy-smell rules and their tests |

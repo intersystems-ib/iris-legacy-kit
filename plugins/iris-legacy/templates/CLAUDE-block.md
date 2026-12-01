@@ -31,7 +31,7 @@ __WHERE__.
 | Run ObjectScript in `__NS__` | `iris_execute`. Output comes back only through `WRITE`. Older labels take their inputs from local variables: set them in the same call__U_NOTE__ |
 | Find code in IRIS | `iris_search` needs a document scope, e.g. `documents: ["*.mac"]`; or grep the source directories |
 | What IRIS compiled | `iris_doc` with `NAME.int` |
-| Read globals | `iris_global` if the server has it (iris-interop-dev 0.27 and later); otherwise `iris_execute` with `$ORDER`/`$DATA`/`$GET`, a few nodes at a time. Do not write or kill application globals unless the task requires it |
+| Read globals | `iris_global` if the server has it (iris-interop-dev 0.27 and later; not in the `interop` profile, and read-only in `interop,routines`); otherwise `iris_execute` with `$ORDER`/`$DATA`/`$GET`, a few nodes at a time. Do not write or kill application globals unless the task requires it |
 <!--docker-->
 | Tests | `scripts/test.sh [class or package]` (default `__TEST_PACKAGE__`): PASS/FAIL per method, failed assertions with their location, non-zero exit on failure. `iris_test` also works |
 <!--/docker-->
