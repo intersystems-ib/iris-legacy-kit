@@ -59,6 +59,10 @@ converts headerless or exported routines, asks whether IRIS runs in Docker (it g
 stack) or on an existing development instance, writes the files below plus `CLAUDE.md` and the
 project settings, proves the compile-on-edit loop and records a baseline. It commits nothing.
 
+IRIS licence units: the kit's tools and scripts end every web session they open (`IRISLogout=end`),
+so on a key that counts users, edits do not use up units; the generated Docker stack also ends idle
+`/api/atelier` sessions after 60 s instead of IRIS's 3600 s. See [DESIGN.md](DESIGN.md#2-what-goes-where).
+
 ## Project files
 
 The hooks and the MCP server act only in a project that has both of these (the bootstrap writes
@@ -203,8 +207,9 @@ tests/hooks.sh     # 49 checks: the scripted agent mistakes from the OMS evaluat
                    # list and the profile it takes from the kit config, the smell rules; the 2
                    # live compile checks run only when the OMS stack answers; 4 more on Windows,
                    # with the C:\ paths Claude Code passes there
-tests/bootstrap.sh # 68 checks: detect, convert, write in both modes, other IRIS servers named,
-                   # refusals, idempotence, baseline; prove against the OMS stack when it answers
+tests/bootstrap.sh # 72 checks: detect, convert, write in both modes, other IRIS servers named,
+                   # refusals, idempotence, baseline, the Docker stack's check.sh ending its IRIS
+                   # sessions; prove against the OMS stack when it answers
 tests/skills.sh    # the global map against golden output; the characterize template in IRIS
 tests/report.sh    # 57 checks, offline: this month's real findings replay as duplicates; new ones
                    # file once, to the right repo per mode; customer names are blocked
@@ -213,8 +218,8 @@ tests/release-watch.sh  # offline: the release watch against captured GitHub, Py
 ```
 
 The live checks need a development IRIS with the OMS fixture loaded in namespace `OMS`, its Web
-Gateway on `localhost:46080`; they create throwaway `ZZ*` probes and delete them, and are skipped
-when nothing answers there.
+Gateway on `localhost:46080`; they create throwaway `ZZ*` probes and delete them, end the
+Atelier sessions they open, and are skipped when nothing answers there.
 
 `hooks.sh` checks that ascot reads only the pinned declarations: it runs with an empty `HOME` and
 fails if ascot created `~/.ascot`.

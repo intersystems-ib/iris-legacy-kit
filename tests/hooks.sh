@@ -165,8 +165,12 @@ fi
 
 echo "== compile hook (live IRIS)"
 # Atelier REST with the demo's dev credentials, read by curl from stdin (-K -) so that no
-# password appears on a command line, where endpoint protection and `ps` can see it.
-atelier() { curl -s -o /dev/null -w '%{http_code}' -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
+# password appears on a command line, where endpoint protection and `ps` can see it. One cookie
+# jar, so the calls share one session, ended at exit (IRISLogout=end): an open session holds a
+# connection on the user's licence unit until it ends or times out.
+JAR="$WORK/atelier.jar"
+atelier() { curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
+trap 'grep -qs CSPSESSIONID "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "http://localhost:46080/api/atelier/?IRISLogout=end"; rm -rf "$WORK"' EXIT
 if [[ "$(atelier http://localhost:46080/api/atelier/)" == 200 ]]; then
   perl -pi -e 's/^web_port = 1$/web_port = 46080/' "$PROJ/.iris-agentic-dev.toml"
   printf 'ROUTINE ZZKITPROBE\nZZKITPROBE ; kit hook test, deleted by the test\n Q 1\n' >"$PROJ/src/rtn/ZZKITPROBE.mac"

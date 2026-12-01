@@ -94,6 +94,33 @@ check "no other IRIS server, no note" '! grep -q "^Note: the IRIS MCP server" "$
 check "gitignore: local settings, findings, .env, key" 'for l in .claude/settings.local.json .claude/kit-findings.jsonl .claude/kit-findings/ .env iris.key; do grep -qxF "$l" "$P/.gitignore" || exit 1; done'
 check "stack files written" 'for f in docker-compose.yml docker-compose.licensed.yml .env.example docker/iris/Dockerfile docker/iris/iris.script docker/webgateway/CSP.ini scripts/up.sh scripts/load.sh scripts/test.sh; do [[ -f "$P/$f" ]] || exit 1; done'
 check "scripts executable and parse" 'for f in "$P"/scripts/*.sh; do [[ -x "$f" ]] && bash -n "$f" || exit 1; done'
+# check.sh against a curl stand-in that logs its arguments, answers 200 and gives each web
+# application a session cookie: one jar for every call, then IRISLogout=end for each session.
+mkdir -p "$WORK/curlstub"
+cat >"$WORK/curlstub/curl" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CURL_LOG"
+url="" jar="" fmt=""
+while (($#)); do
+  case "$1" in -c) jar=$2; shift ;; -w) fmt=$2; shift ;; -b | -o | -K | -X | --max-time) shift ;; http*) url=$1 ;; esac
+  shift
+done
+if [[ -n "${CURL_DOWN:-}" ]]; then [[ -z "$fmt" ]] || printf 000; exit 7; fi
+app=$(sed -nE 's#^https?://[^/]+(/api/atelier/|/csp/sys/).*#\1#p' <<<"$url")
+if [[ -n "$jar" && -n "$app" ]] && ! grep -qs "UP${app//\//-}" "$jar"; then
+  printf '#HttpOnly_localhost\tFALSE\t%s\tFALSE\t0\tCSPSESSIONID-SP-1-UP%s\tx\n' "$app" "${app//\//-}" >>"$jar"
+fi
+[[ -z "$fmt" ]] || printf 200
+EOF2
+chmod +x "$WORK/curlstub/curl"
+CURL_LOG="$WORK/curl.log" PATH="$WORK/curlstub:$PATH" "$P/scripts/check.sh" >"$WORK/chk1" 2>&1; rc=$?
+jar=$(sed -nE 's/.* -c ([^ ]+) .*/\1/p' "$WORK/curl.log" | sort -u)
+check "check.sh: one cookie jar for every call" '[[ $rc == 0 && $(grep -c . <<<"$jar") == 1 ]] && ! grep -v IRISLogout "$WORK/curl.log" | grep -vqF -- "-b $jar -c $jar"'
+check "check.sh: ends the Atelier and the portal session last" '[[ "$(tail -2 "$WORK/curl.log" | grep -oE "/[a-z/]+(UtilHome.csp)?\?IRISLogout=end" | tr "\n" " ")" == "/api/atelier/?IRISLogout=end /csp/sys/UtilHome.csp?IRISLogout=end " ]] && tail -2 "$WORK/curl.log" | grep -qF -- "-b $jar"'
+check "check.sh: the jar is removed, no password in an argument" '[[ ! -e "$jar" ]] && ! grep -q "_SYSTEM:SYS" "$WORK/curl.log"'
+: >"$WORK/curl.log"
+CURL_DOWN=1 CURL_LOG="$WORK/curl.log" PATH="$WORK/curlstub:$PATH" "$P/scripts/check.sh" >"$WORK/chk2" 2>&1; rc=$?
+check "check.sh: no session, no logout request" '[[ $rc == 1 ]] && grep -q "check: FAILED" "$WORK/chk2" && ! grep -q IRISLogout "$WORK/curl.log"'
 check "CLAUDE.md: docker sections only" 'grep -q "scripts/test.sh \[class or package\]" "$P/CLAUDE.md" && ! grep -q "shared development instance" "$P/CLAUDE.md" && ! grep -q "<!--docker-->" "$P/CLAUDE.md"'
 check "CLAUDE.md: error log section (ETN found)" 'grep -q "Code that traps errors with \`ERR^OMUTL\`" "$P/CLAUDE.md"'
 if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
@@ -180,14 +207,20 @@ else
 fi
 
 echo "== prove (live IRIS)"
-if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -K - http://localhost:46080/api/atelier/ <<<'user = "_SYSTEM:SYS"') == 200 ]]; then
+# One cookie jar for the test's own calls, so they share one session, ended at exit
+# (IRISLogout=end): an open session holds a connection on the user's licence unit until it ends or
+# times out.
+JAR="$WORK/atelier.jar"
+atelier() { curl -s --max-time 10 -b "$JAR" -c "$JAR" -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
+trap 'grep -qs CSPSESSIONID "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "http://localhost:46080/api/atelier/?IRISLogout=end"; rm -rf "$WORK"' EXIT
+if [[ $(atelier -o /dev/null -w '%{http_code}' http://localhost:46080/api/atelier/) == 200 ]]; then
   fresh live
   "$B" write --mode existing --host localhost --web-port 46080 --namespace OMS >/dev/null 2>&1
   IRIS_USERNAME=_SYSTEM IRIS_PASSWORD=SYS "$B" prove >"$WORK/p1" 2>&1; rc=$?
   sed 's/^/    prove: /' "$WORK/p1"
   check "prove passes" '[[ $rc == 0 ]] && grep -q "TESTS: 0 failed" "$WORK/p1"'
   check "no probe file left" '[[ -z "$(ls "$P/src/rtn" | grep ZZKIT)" ]]'
-  left=$(curl -s --max-time 10 -K - "http://localhost:46080/api/atelier/v1/OMS/docnames/*" <<<'user = "_SYSTEM:SYS"' | jq '[.result.content[].name | select(startswith("ZZKITPROBE"))] | length')
+  left=$(atelier "http://localhost:46080/api/atelier/v1/OMS/docnames/*" | jq '[.result.content[].name | select(startswith("ZZKITPROBE"))] | length')
   check "no probe left in IRIS" '[[ "$left" == 0 ]]'
   IRIS_USERNAME=_SYSTEM IRIS_PASSWORD=wrong-password "$B" prove >"$WORK/p2" 2>&1; rc=$?
   check "a wrong password is reported, not hidden" '[[ $rc != 0 ]] && grep -q "401" "$WORK/p2"'

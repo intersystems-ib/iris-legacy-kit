@@ -33,7 +33,12 @@ CLAUDE_PLUGIN_DATA="$WORK/empty" "$GM" --summary >"$WORK/e.out" 2>&1; rc=$?
 check "no grammar installed: says to run setup" '[[ $rc != 0 ]] && grep -q "iris-legacy:setup" "$WORK/e.out"'
 
 echo "== characterize template (live IRIS)"
-if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -K - http://localhost:46080/api/atelier/ <<<'user = "_SYSTEM:SYS"') != 200 ]] ||
+# The probe's session ends at once (IRISLogout=end): an open session holds a connection on the
+# user's licence unit until it ends or times out.
+JAR="$WORK/atelier.jar"
+probe=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -c "$JAR" -K - http://localhost:46080/api/atelier/ <<<'user = "_SYSTEM:SYS"')
+grep -qs CSPSESSIONID "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "http://localhost:46080/api/atelier/?IRISLogout=end"
+if [[ $probe != 200 ]] ||
    ! docker exec oms-iris true 2>/dev/null; then
   skip "template (the OMS demo's IRIS does not answer)"
 else
