@@ -34,6 +34,7 @@ function Install-IrisLegacyKit {
     try {
       Install-GitForWindows
       $bash = Find-GitBash -PerUser
+      if (-not $bash) { $bash = Find-GitBash }
       if (-not $bash) { throw 'the installer ran, but there is no bash.exe where it installs' }
       Say 'installed' "Git for Windows, for this user: $bash"
     } catch {
@@ -140,6 +141,7 @@ function Find-GitBash([switch]$PerUser) {
 
 # Install-GitForWindows: the latest 64-bit release, for the current user (no admin rights), into
 # %LOCALAPPDATA%\Programs\Git, checked against the sha256 digest GitHub publishes for the asset.
+# The folder is given explicitly: the installer would otherwise reuse an earlier install's.
 function Install-GitForWindows {
   $ErrorActionPreference = 'Stop'
   $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' `
@@ -155,8 +157,9 @@ function Install-GitForWindows {
     Remove-Item -LiteralPath $exe -ErrorAction SilentlyContinue
     throw "checksum mismatch: $($asset.name)"
   }
+  $dir = Join-Path $env:LOCALAPPDATA 'Programs\Git'
   $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
-    '/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/SUPPRESSMSGBOXES', '/CURRENTUSER')
+    '/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/SUPPRESSMSGBOXES', '/CURRENTUSER', ('/DIR="{0}"' -f $dir))
   Remove-Item -LiteralPath $exe -ErrorAction SilentlyContinue
   if ($p.ExitCode -ne 0) { throw "the installer exited with code $($p.ExitCode)" }
 }
