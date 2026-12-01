@@ -639,7 +639,8 @@ def main(argv: list[str] | None = None) -> int:
     files: list[Path] = []
     for p in map(Path, a.paths):
         if p.is_dir():
-            files += sorted(f for f in p.rglob("*") if f.suffix.lower() in ROUTINE_EXT | {".cls"})
+            # by parts, case-sensitive: the same order on every platform (Windows paths compare ignoring case)
+            files += sorted((f for f in p.rglob("*") if f.suffix.lower() in ROUTINE_EXT | {".cls"}), key=lambda f: f.parts)
         elif p.exists():
             files.append(p)
         else:

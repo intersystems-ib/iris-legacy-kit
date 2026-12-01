@@ -21,7 +21,8 @@ if command -v uv >/dev/null; then
   # The grammar version in the header line is checked on its own below, so a pin bump does not
   # need a new golden file unless the map itself changes.
   nover() { sed -E '3s/tree-sitter-objectscript [0-9.]+/tree-sitter-objectscript N/' "$1"; }
-  check "summary matches the golden output" 'diff -u <(nover "$KIT/tests/fixtures/globalmap-summary.md") <(nover "$WORK/s.md") >"$WORK/s.diff"' || head -20 "$WORK/s.diff"
+  check "summary matches the golden output" 'diff -u <(nover "$KIT/tests/fixtures/globalmap-summary.md") <(nover "$WORK/s.md") >"$WORK/s.diff"'
+  [[ -s "$WORK/s.diff" ]] && head -20 "$WORK/s.diff"
   check "the grammar version comes from the installed wheel" 'grep -q "tree-sitter-objectscript $(jq -r ".[\"tree-sitter-objectscript\"].version" "$PLUGIN/versions.json")" "$WORK/s.md"'
   "$GM" --json --global SORD >"$WORK/g.json" 2>&1
   check "--global SORD: ^SORD, plus indirect references that name it" 'jq -e "([.references[] | select(.shape != \"@\") | .glob] | unique == [\"SORD\"]) and ([.references[] | select(.shape == \"@\")] | length > 0)" "$WORK/g.json" >/dev/null'
@@ -32,7 +33,8 @@ if command -v uv >/dev/null; then
   refs='.references[] | "\(.unit):\(.label) \(.line):\(.col) \(.text) \(.op)"
     + (if .piece != "" then " piece " + .piece else "" end) + (if .resolved != "" then " = " + .resolved else "" end)'
   "$GM" --json ../globalmap-macros 2>&1 | jq -r "$refs" 2>&1 | tr -d '\r' >"$WORK/m.txt"
-  check "globals in macro arguments are mapped" 'diff -u "$KIT/tests/fixtures/globalmap-macros/expected.txt" "$WORK/m.txt" >"$WORK/m.diff"' || cat "$WORK/m.diff"
+  check "globals in macro arguments are mapped" 'diff -u "$KIT/tests/fixtures/globalmap-macros/expected.txt" "$WORK/m.txt" >"$WORK/m.diff"'
+  [[ -s "$WORK/m.diff" ]] && cat "$WORK/m.diff"
 else
   skip "global map (no uv)"
 fi
