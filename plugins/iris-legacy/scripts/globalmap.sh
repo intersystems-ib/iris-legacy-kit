@@ -32,5 +32,6 @@ fi
 ((${#paths[@]})) || { echo "globalmap: no PATH given and no sourceDirs in $CONF" >&2; exit 2; }
 
 cd "$ROOT" || exit 1
-PYTHONPATH="$G${PYTHONPATH:+:$PYTHONPATH}" exec uv run --quiet --no-project --locked --script "$GM" \
+sep=:; [[ -n "$WINDOWS" ]] && sep=';'
+PYTHONPATH="$(npath "$G")${PYTHONPATH:+$sep$PYTHONPATH}" exec uv run --quiet --no-project --locked --script "$GM" \
   ${opts[@]+"${opts[@]}"} "${paths[@]}"

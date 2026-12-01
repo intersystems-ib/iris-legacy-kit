@@ -131,12 +131,30 @@ mv "$PROJ/.claude/iris-legacy.json" "$WORK/conf.json"
 post src/rtn/OMORDL.mac;                 expect "no kit config: hooks stay out of the way" 0
 mv "$WORK/conf.json" "$PROJ/.claude/iris-legacy.json"
 
+echo "== Windows paths"
+# Claude Code on Windows puts C:/... paths in the environment and C:\... paths in the hook input.
+if [[ "${OSTYPE:-}" == msys* ]]; then
+  win() { CLAUDE_PROJECT_DIR="$(cygpath -m "$PROJ")" CLAUDE_PLUGIN_DATA="$(cygpath -m "$CLAUDE_PLUGIN_DATA")" \
+            run "$1" "$(cygpath -w "$PROJ/$2")" ${3:+"$3"}; }
+  edit src/rtn/OMORDL.mac 's/^BYDATE ;/BYDAY ;/'
+  win lint.sh src/rtn/OMORDL.mac --hook; expect "lint: callers reported" 2 'OMORDL\.mac:16:.*A6851' 'OMRPT\.mac:21:.*A6851'; reset
+  edit src/rtn/OMORD.mac 'print " S \$P(^(ORD),U,5)=\"\"\n L +^SORD(ORD)\n" if $. == 13'
+  win lint.sh src/rtn/OMORD.mac --hook;  expect "lint: added smells reported" 2 'Legacy smells added to src/rtn/OMORD\.mac' 'line 13: naked-global-reference'; reset
+  mkdir -p "$PROJ/tools"; printf 'ROUTINE ZZOUT\nZZOUT Q\n' >"$PROJ/tools/ZZOUT.mac"
+  win post-edit.sh tools/ZZOUT.mac;      expect "compile hook: outside the source dirs" 0 'NOT uploaded'; reset
+  mv "$PROJ/.iris-agentic-dev.toml" "$WORK/toml"
+  win post-edit.sh src/rtn/OMORDL.mac;   expect "compile hook: a source file" 2 'NOT compile-checked.*iris-agentic-dev\.toml'
+  mv "$WORK/toml" "$PROJ/.iris-agentic-dev.toml"
+else
+  echo "SKIP Windows paths: not Git Bash"
+fi
+
 echo "== compile hook (live IRIS)"
 # Atelier REST with the demo's dev credentials, read by curl from stdin (-K -) so that no
 # password appears on a command line, where endpoint protection and `ps` can see it.
 atelier() { curl -s -o /dev/null -w '%{http_code}' -K - "$@" <<<'user = "_SYSTEM:SYS"'; }
 if [[ "$(atelier http://localhost:46080/api/atelier/)" == 200 ]]; then
-  sed -i '' 's/^web_port = 1$/web_port = 46080/' "$PROJ/.iris-agentic-dev.toml"
+  perl -pi -e 's/^web_port = 1$/web_port = 46080/' "$PROJ/.iris-agentic-dev.toml"
   printf 'ROUTINE ZZKITPROBE\nZZKITPROBE ; kit hook test, deleted by the test\n Q 1\n' >"$PROJ/src/rtn/ZZKITPROBE.mac"
   post src/rtn/ZZKITPROBE.mac;           expect "clean compile" 0
   printf 'ROUTINE ZZKITPROBE\nZZKITPROBE ; kit hook test, deleted by the test\n Q 1+\n' >"$PROJ/src/rtn/ZZKITPROBE.mac"
@@ -148,12 +166,13 @@ else
 fi
 
 echo "== MCP server entry point"
+mcp() { uv run --quiet --no-project --script "$P/scripts/mcp.py" "$@"; }  # as .mcp.json starts it
 mcp_tools() {  # the tool names the server lists for the fixture project
   (printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kit-test","version":"0"}}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'; sleep 3) \
-    | "$P/scripts/mcp.sh" "$PROJ" 2>"$WORK/mcp.err" | jq -r 'select(.id == 2) | .result.tools[].name' 2>/dev/null
+    | mcp "$PROJ" 2>"$WORK/mcp.err" | jq -r 'select(.id == 2) | .result.tools[].name' 2>/dev/null
 }
 lacks() {  # lacks NAME REGEX: no line of OUT matches REGEX
   if grep -qE -- "$2" <<<"$OUT"; then echo "FAIL $1"; fails=$((fails + 1)); else echo "PASS $1"; fi
@@ -168,10 +187,10 @@ RC=0; OUT=$(mcp_tools); ERR=""
 expect "toolset from the kit config: interop serves the production tools" 0 '^iris_production$' '^iris_doc$'
 lacks "toolset from the kit config: interop has no global tools" '^iris_global$'
 toolset routnes
-RC=0; OUT=$("$P/scripts/mcp.sh" "$PROJ" </dev/null 2>&1); RC=$?
+RC=0; OUT=$(mcp "$PROJ" </dev/null 2>&1); RC=$?
 expect "a toolset the binary lacks: refuses to start, naming the profiles" 1 'routnes' 'Valid profiles: .*routines'
 reset
-RC=0; OUT=$("$P/scripts/mcp.sh" "$WORK/nowhere" </dev/null 2>&1); RC=$?
+RC=0; OUT=$(mcp "$WORK/nowhere" </dev/null 2>&1); RC=$?
 expect "no connection file: refuses to start" 1 'no \.iris-agentic-dev\.toml'
 
 echo "== smell rules"

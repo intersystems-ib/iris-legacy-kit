@@ -24,9 +24,9 @@ set -uo pipefail
 source "$(dirname "$0")/common.sh"
 
 DEFAULT_CODES="A1727 A8073 A6851 A4439 A7831 A2797 A3850 A9399 A5523 A1073 A3139 A8061 A7095"
-ASCOT="$BIN/ascot"
+ASCOT="$BIN/ascot$EXE"
 DECL="${CLAUDE_PLUGIN_DATA:-/nonexistent}/ascot/declarations.d.json.gz"
-SG="$BIN/ast-grep"
+SG="$BIN/ast-grep$EXE"
 
 # lint_on ascot|smells: on unless the kit config says false (read directly: jq's // treats
 # false as missing, so conf() cannot return it)
@@ -108,6 +108,7 @@ esac
 [[ -f "$CONF" ]] || exit 0
 file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null)
 case "$file" in *.cls|*.mac|*.int|*.inc) ;; *) exit 0 ;; esac
+file=$(upath "$file")
 dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
 in_dirs "$dir" "$(source_dirs)" || exit 0
 file="$dir/$(basename "$file")"

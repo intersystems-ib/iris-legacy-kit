@@ -1,0 +1,49 @@
+# Tests: the offline suites on Linux, macOS and Windows (in Git Bash, where Claude Code runs the
+# kit's hooks on Windows), for every pull request and every push to main. The runners have no
+# IRIS, so the live checks skip; tests/install.sh needs the claude CLI and does not run here.
+# setup.sh downloads the pinned tools first and checks each published sha256.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: jq (Windows)
+        if: runner.os == 'Windows'
+        run: command -v jq || choco install jq --no-progress -y
+
+      - name: Install the pinned tools
+        run: |
+          # On Windows, the C:/... form Claude Code gives the hooks.
+          data="$RUNNER_TEMP/kit-data"
+          [[ "$RUNNER_OS" == Windows ]] && data="$(cygpath -m "$RUNNER_TEMP")/kit-data"
+          echo "IRIS_LEGACY_TEST_DATA=$data" >> "$GITHUB_ENV"
+          CLAUDE_PLUGIN_DATA="$data" plugins/iris-legacy/scripts/setup.sh
+
+      - run: tests/smoke.sh
+      - run: tests/hooks.sh
+      - run: tests/skills.sh
+      - run: tests/bootstrap.sh
+      - run: tests/report.sh
+      - run: tests/release-watch.sh

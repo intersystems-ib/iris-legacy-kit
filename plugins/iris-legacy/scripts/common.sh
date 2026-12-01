@@ -6,6 +6,7 @@
 #          kit project, and the hooks leave it alone
 #   KIT    the plugin root (this script's parent directory)
 #   BIN    the tools installed by setup.sh, under $CLAUDE_PLUGIN_DATA
+#   EXE    the tools' file suffix: .exe on Windows, else empty
 #
 # Kit config, written by bootstrap.sh write (all keys optional except sourceDirs):
 #   {
@@ -17,8 +18,29 @@
 #     "publish": [{"dir": "ui", "command": "scripts/ui.sh"}], run after an edit under dir
 #     "lint": {"ascot": true, "smells": true, "ascotCodes": ["A6851", ...],
 #              "ascotIris": ["decl/app.d.json"]},                   declarations asked first
-#     "toolset": "routines"                                   the MCP server's profile (mcp.sh)
+#     "toolset": "routines"                                   the MCP server's profile (mcp.py)
 #   }
+
+# Windows: the hooks run in Git Bash (Git for Windows), where Claude Code's paths (C:/Users/...)
+# become /c/Users/..., the form bash compares and globs. npath turns one back for a file that a
+# native program reads. The tools are .exe files, and jq.exe ends its lines with CRLF unless -b.
+WINDOWS="" EXE=""
+case "${OSTYPE:-}" in
+  msys* | cygwin*)
+    WINDOWS=1 EXE=.exe
+    jq() { command jq -b "$@"; }
+    for _v in CLAUDE_PLUGIN_DATA CLAUDE_PROJECT_DIR; do
+      [[ -n "${!_v:-}" ]] && printf -v "$_v" '%s' "$(cygpath -u "${!_v}")"
+    done ;;
+esac
+# upath PATH: a path from Claude Code or a native program, as bash handles it
+upath() { if [[ -n "$WINDOWS" ]]; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
+# npath PATH: a path as a native program reads it from a file (C:/Users/... on Windows)
+npath() { if [[ -n "$WINDOWS" ]]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+# The grammar wheel's library, which ast-grep loads: a .pyd (a DLL) in the Windows wheel.
+GRAMMAR_LIB=_binding.abi3.so
+[[ -n "$WINDOWS" ]] && GRAMMAR_LIB=_binding.pyd
+
 ROOT="$(cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null && pwd -P)"
 CONF="$ROOT/.claude/iris-legacy.json"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -48,24 +70,24 @@ grammar_dir() {
 # sg_config: write the ast-grep project config for the kit's rules and grammars, print its path.
 # Written on every call because the plugin root moves when the plugin updates.
 sg_config() {
-  local g cfg dir
-  g=$(grammar_dir)
+  local g k cfg dir
+  g=$(npath "$(grammar_dir)"); k=$(npath "$KIT")
   dir="${CLAUDE_PLUGIN_DATA:?}/ast-grep"
   mkdir -p "$dir"
   cfg="$dir/sgconfig.yml"
   cat >"$cfg.$$" <<EOF
 ruleDirs:
-  - $KIT/lint/ast-grep/rules
+  - $k/lint/ast-grep/rules
 testConfigs:
-  - testDir: $KIT/lint/ast-grep/rule-tests
+  - testDir: $k/lint/ast-grep/rule-tests
 customLanguages:
   cosroutine:
-    libraryPath: $g/tree_sitter_objectscript_routine/_binding.abi3.so
+    libraryPath: $g/tree_sitter_objectscript_routine/$GRAMMAR_LIB
     languageSymbol: tree_sitter_objectscript_routine
     extensions: [mac, int, inc, rtn]
     expandoChar: "%"
   cosudl:
-    libraryPath: $g/tree_sitter_objectscript_udl/_binding.abi3.so
+    libraryPath: $g/tree_sitter_objectscript_udl/$GRAMMAR_LIB
     languageSymbol: tree_sitter_objectscript_udl
     extensions: [cls]
     expandoChar: "%"

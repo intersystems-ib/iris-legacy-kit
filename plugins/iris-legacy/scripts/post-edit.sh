@@ -21,6 +21,7 @@ payload=$(cat)
 [[ -f "$CONF" ]] || exit 0
 file=$(jq -r '.tool_input.file_path // empty' <<<"$payload" 2>/dev/null)
 [[ -n "$file" ]] || exit 0
+file=$(upath "$file")
 dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
 
 # Publish dirs: run the configured command from the project root.
@@ -47,7 +48,7 @@ if ! in_dirs "$dir" "$(source_dirs)"; then
   exit 0
 fi
 
-IID="$BIN/iris-interop-dev"
+IID="$BIN/iris-interop-dev$EXE"
 if [[ ! -x "$IID" ]]; then
   echo "$file was NOT compile-checked: the kit's tools are not installed. Run /iris-legacy:setup." >&2
   exit 2

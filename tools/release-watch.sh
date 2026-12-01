@@ -33,7 +33,7 @@ set -uo pipefail
 
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSIONS="${VERSIONS:-$KIT/plugins/iris-legacy/versions.json}"
-PLATFORMS="darwin-arm64 darwin-x86_64 linux-x86_64 linux-aarch64"
+PLATFORMS="darwin-arm64 darwin-x86_64 linux-x86_64 linux-aarch64 windows-x86_64"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/release-watch.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
@@ -158,9 +158,10 @@ resolve() {
           | if $f == null then .errors = ((.errors // []) + ["\($e.key): no asset \($want) in \($new)"])
             elif ($f.sha256 | test("^[0-9a-f]{64}$") | not) then .errors = ((.errors // []) + ["\($e.key): \($want) in \($new) has no sha256 digest"])
             else .assets[$e.key] = {name: (if $kind == "pypi" then $f.url else $f.name end), sha256: $f.sha256} end)
-        # Release files no platform uses (not Windows; for PyPI wheels only): candidates for a gap.
+        # Release files no platform uses (for PyPI wheels only; of the Windows builds, x86_64 only):
+        # candidates for a gap.
         | .unpinned = ([$r.files[].name] - [.assets[]?.name | split("/") | last]
-                       | map(select(test("windows|msvc|win_|win32|\\.exe$") | not))
+                       | map(select((test("windows|msvc|win_|win32|\\.exe$") | not) or test("x86_64|x64|amd64")))
                        | if $kind == "pypi" then map(select(endswith(".whl"))) else . end)
       else . end
     | .gaps = [($platforms | split(" "))[] | select(. as $p | $pin.assets | has($p) | not)]

@@ -569,6 +569,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--summary", action="store_true", help="Markdown: only the per-global, naked, indirect and lock sections")
     ap.add_argument("--no-classes", action="store_true", help="skip .cls files")
     a = ap.parse_args(argv)
+    # Paths with / and lines ending in \n on every platform: Windows would print \ and \r\n.
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
     files: list[Path] = []
     for p in map(Path, a.paths):
@@ -583,19 +585,19 @@ def main(argv: list[str] | None = None) -> int:
         files = [f for f in files if f.suffix.lower() != ".cls"]
     m = Mapper()
     for f in files:
-        m.map_file(f, str(f))
+        m.map_file(f, f.as_posix())
     refs = m.refs
     finish(refs)
     if a.glob:
         g = a.glob.lstrip("^")
         refs = [r for r in refs if r.glob == g or (r.shape == "@" and f"^{g}" in " ".join(r.notes))]
     if a.json:
-        data = {"tool": "globalmap", "grammar": GRAMMAR, "files": [str(f) for f in files],
+        data = {"tool": "globalmap", "grammar": GRAMMAR, "files": [f.as_posix() for f in files],
                 "summary": summary(refs), "references": [asdict(r) for r in refs]}
         json.dump(data, sys.stdout, indent=1)
         print()
     else:
-        sys.stdout.write(to_markdown(refs, [str(f) for f in files], a.summary))
+        sys.stdout.write(to_markdown(refs, [f.as_posix() for f in files], a.summary))
     return 0
 
 
