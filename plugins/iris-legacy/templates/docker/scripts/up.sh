@@ -18,7 +18,7 @@ case "${1:-}" in
     export COMPOSE_FILE=docker-compose.yml
     export IRIS_IMAGE=containers.intersystems.com/intersystems/iris-community:__IRIS_TAG__ ;;
   licensed)
-    export COMPOSE_FILE=docker-compose.yml:docker-compose.licensed.yml
+    export COMPOSE_FILE=docker-compose.yml:docker-compose.licensed.yml COMPOSE_PATH_SEPARATOR=:
     export IRIS_IMAGE=containers.intersystems.com/intersystems/iris:__IRIS_TAG__ ;;
   "") ;;
   *) echo "usage: $0 [licensed|community]" >&2; exit 2 ;;

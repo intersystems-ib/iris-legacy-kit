@@ -1,0 +1,3 @@
+# LF everywhere, also in a Windows checkout: Git Bash cannot run a script with CRLF line endings,
+# and Git for Windows converts to CRLF by default (core.autocrlf).
+* text=auto eol=lf

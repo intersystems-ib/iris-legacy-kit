@@ -7,6 +7,7 @@
 # Prints PASS/FAIL per test method, the failing assertions and runtime errors with their
 # location, and exits non-zero when anything failed or nothing ran.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1  # Git Bash on Windows: hand container paths such as /tmp to docker unchanged
 cd "$(dirname "$0")/.."
 [[ -f .env ]] && { set -a; . ./.env; set +a; }
 NS="${IRIS_NAMESPACE:-__NS__}"; C="${IRIS_CONTAINER:-__NAME__-iris}"

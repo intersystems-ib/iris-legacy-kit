@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "iris": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/mcp.sh",
-      "args": ["${CLAUDE_PROJECT_DIR}"]
+      "command": "uv",
+      "args": ["run", "--quiet", "--no-project", "--script", "${CLAUDE_PLUGIN_ROOT}/scripts/mcp.py", "${CLAUDE_PROJECT_DIR}"]
     }
   }
 }

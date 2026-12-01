@@ -10,7 +10,7 @@
 # The data directory is $CLAUDE_PLUGIN_DATA. Claude Code sets it for plugin hooks; pass it
 # explicitly when running this by hand or from a skill.
 #
-# Layout: $CLAUDE_PLUGIN_DATA/bin/{iris-interop-dev,ascot,ast-grep},
+# Layout: $CLAUDE_PLUGIN_DATA/bin/{iris-interop-dev,ascot,ast-grep} (.exe on Windows),
 #         $CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz (the IRIS classes and routines ascot
 #         resolves against, from ascot's npm package of the pinned version),
 #         $CLAUDE_PLUGIN_DATA/grammars/tree-sitter-objectscript-<version>/, downloads in dl/.
@@ -18,7 +18,7 @@ set -uo pipefail
 
 MODE="${1:-install}"
 case "$MODE" in install|--check|--hook) ;; *) echo "usage: $0 [--check|--hook]" >&2; exit 64 ;; esac
-KIT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$(dirname "$0")/common.sh"
 VERSIONS="$KIT/versions.json"
 TOOLS="iris-interop-dev ascot ast-grep tree-sitter-objectscript"
 
@@ -35,13 +35,16 @@ fail() {
 [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] || fail "CLAUDE_PLUGIN_DATA is not set"
 command -v jq >/dev/null || fail "jq is not installed"
 command -v curl >/dev/null || fail "curl is not installed"
-command -v unzip >/dev/null || fail "unzip is not installed"
+# Without unzip, Windows has its own tar.exe, which reads zip files.
+WINTAR="$(upath "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe"
+command -v unzip >/dev/null || [[ -n "$WINDOWS" && -x "$WINTAR" ]] || fail "unzip is not installed"
 DATA="$CLAUDE_PLUGIN_DATA"
 BIN="$DATA/bin"
 DL="$DATA/dl"
 mkdir -p "$BIN" "$DL" "$DATA/grammars" "$DATA/ascot" || fail "cannot create $DATA"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
+[[ -n "$WINDOWS" ]] && os=windows
 arch=$(uname -m)
 PLATFORM="$os-$arch"
 
@@ -76,11 +79,19 @@ installed() {  # the version a tool reports, or "" when it is not installed
   case "$1" in
     tree-sitter-objectscript)
       local v; v=$(pin "$1" version)
-      [[ -f "$DATA/grammars/tree-sitter-objectscript-$v/tree_sitter_objectscript_routine/_binding.abi3.so" ]] && echo "$v" ;;
+      [[ -f "$DATA/grammars/tree-sitter-objectscript-$v/tree_sitter_objectscript_routine/$GRAMMAR_LIB" ]] && echo "$v" ;;
     ascot)  # the binary, and the declarations of its pin
       [[ "$(cat "$DATA/ascot/declarations.sha512" 2>/dev/null)" == "$(pin ascot decl_sha512)" ]] || return 0
-      "$BIN/ascot" --version 2>/dev/null | awk 'NR==1 {print $2}' ;;
-    *) "$BIN/$1" --version 2>/dev/null | awk 'NR==1 {print $2}' ;;
+      "$BIN/ascot$EXE" --version 2>/dev/null | tr -d '\r' | awk 'NR==1 {print $2}' ;;
+    *) "$BIN/$1$EXE" --version 2>/dev/null | tr -d '\r' | awk 'NR==1 {print $2}' ;;
+  esac
+}
+
+unpack() {  # unpack ARCHIVE DIR: a .tar.gz, or a .zip or .whl
+  case "$1" in
+    *.tar.gz | *.tgz) tar xzf "$1" -C "$2" ;;
+    *) if command -v unzip >/dev/null; then unzip -o -q "$1" -d "$2"
+       else "$WINTAR" -xf "$(npath "$1")" -C "$(npath "$2")"; fi ;;
   esac
 }
 
@@ -107,12 +118,12 @@ install_tool() {
   fetch "$url" "$sha" "$file" || return 1
   tmp=$(mktemp -d "$DATA/.unpack.XXXXXX")
   case "$t" in
-    iris-interop-dev) install -m 755 "$file" "$BIN/iris-interop-dev" ;;
-    ascot) tar xzf "$file" -C "$tmp" && install -m 755 "$tmp/ascot" "$BIN/ascot" && install_declarations "$tmp" ;;
-    ast-grep) unzip -o -q "$file" -d "$tmp" && install -m 755 "$tmp/ast-grep" "$BIN/ast-grep" ;;
+    iris-interop-dev) install -m 755 "$file" "$BIN/iris-interop-dev$EXE" ;;
+    ascot) unpack "$file" "$tmp" && install -m 755 "$tmp/ascot$EXE" "$BIN/ascot$EXE" && install_declarations "$tmp" ;;
+    ast-grep) unpack "$file" "$tmp" && install -m 755 "$tmp/ast-grep$EXE" "$BIN/ast-grep$EXE" ;;
     tree-sitter-objectscript)
       local dest="$DATA/grammars/tree-sitter-objectscript-$(pin "$t" version)"
-      rm -rf "$dest" && mkdir -p "$dest" && unzip -o -q "$file" -d "$dest" ;;
+      rm -rf "$dest" && mkdir -p "$dest" && unpack "$file" "$dest" ;;
   esac
   local rc=$?
   rm -rf "$tmp"
@@ -148,6 +159,11 @@ for t in $TOOLS; do
   summary="$summary, $t $want"
   [[ "$MODE" == --hook ]] || printf '%-10s %s %s\n' "$state" "$t" "$want"
 done
+# uv starts the MCP server (.mcp.json) and runs the global map. It is not pinned or installed here.
+if ! command -v uv >/dev/null; then
+  missing="$missing uv"
+  [[ "$MODE" == --hook ]] || printf '%-10s %s\n' missing "uv, which starts the MCP server (https://docs.astral.sh/uv/)"
+fi
 
 if [[ -n "$missing" ]]; then
   fail "missing or failed:$missing"

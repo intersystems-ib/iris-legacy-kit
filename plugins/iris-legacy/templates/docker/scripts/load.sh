@@ -6,6 +6,7 @@
 # Exits non-zero if anything fails to load or compile, or if IRIS imports fewer documents than
 # there are files.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1  # Git Bash on Windows: hand container paths such as /tmp to docker unchanged
 cd "$(dirname "$0")/.."
 [[ -f .env ]] && { set -a; . ./.env; set +a; }
 NS="${IRIS_NAMESPACE:-__NS__}"; C="${IRIS_CONTAINER:-__NAME__-iris}"

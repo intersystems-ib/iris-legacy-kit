@@ -64,7 +64,9 @@ check "tree-sitter-objectscript: update to 1.11.0" 'grep -Eq "^tree-sitter-objec
 check "ascot: up to date at 0.4.3" 'grep -Eq "^ascot +0.4.3 +0.4.3 +up to date$" "$WORK/r1"'
 check "derived reports shown for iris-interop-dev" 'grep -q "iris-interop-dev: reports 0.27.0" "$WORK/r1"'
 check "platform gap named, with the release files that could fill it" \
-  'grep -q "iris-interop-dev: no pin for linux-aarch64; release files not pinned: .*iris-interop-dev-linux-arm64-musl" "$WORK/r1"'
+  'grep -q "iris-interop-dev: no pin for linux-aarch64, windows-x86_64; release files not pinned: .*iris-interop-dev-linux-arm64-musl.*iris-interop-dev-windows-x64.exe" "$WORK/r1"'
+check "Windows gap: only the x86_64 build is a candidate" \
+  'grep -qx "  ast-grep: no pin for windows-x86_64; release files not pinned: app-x86_64-pc-windows-msvc.zip" "$WORK/r1"'
 
 "$WATCH" --updates >"$WORK/u1" 2>&1; rc=$?
 check "--updates lists exactly the three tools, exit 10" \

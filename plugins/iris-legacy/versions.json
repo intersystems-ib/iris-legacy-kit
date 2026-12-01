@@ -20,6 +20,10 @@
       "linux-aarch64": {
         "name": "iris-interop-dev-linux-arm64-musl",
         "sha256": "227409c0eeacbe8a807d04ecec6ce8e3ba7103a2d00caddd173c5c6d3ed64d88"
+      },
+      "windows-x86_64": {
+        "name": "iris-interop-dev-windows-x64.exe",
+        "sha256": "7138e753125e71aa16080788e819dad99ed1168624c6d58ff547d8f41651de4d"
       }
     }
   },
@@ -43,6 +47,10 @@
       "linux-aarch64": {
         "name": "ascot-cli-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "678aa82e5cd9d7c0740279e058283d7a0663fb3b06282423394b6c53cae15f8a"
+      },
+      "windows-x86_64": {
+        "name": "ascot-cli-x86_64-pc-windows-msvc.zip",
+        "sha256": "26ee1630e728099531ae935a68797abfbebb1b108b632d30eb26033c28703f18"
       }
     },
     "declarations": {
@@ -70,6 +78,10 @@
       "linux-aarch64": {
         "name": "app-aarch64-unknown-linux-gnu.zip",
         "sha256": "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08"
+      },
+      "windows-x86_64": {
+        "name": "app-x86_64-pc-windows-msvc.zip",
+        "sha256": "1f27ff60ee033bdfe5d7ea781a869e410b2d882d6c84a6afea8280fc4bbf0716"
       }
     }
   },
@@ -93,6 +105,10 @@
       "linux-aarch64": {
         "name": "https://files.pythonhosted.org/packages/aa/85/2343e48d8cbfaac781660e6e0343bd8bcd6649bdb14d6f2ece30992e2d49/tree_sitter_objectscript-1.11.0-cp38-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
         "sha256": "25c9518dbd3ecc6fd0112e3d88023197add42344e36ca6452c6918f4597bc12d"
+      },
+      "windows-x86_64": {
+        "name": "https://files.pythonhosted.org/packages/9a/62/c196c7ea2a5921cd4cb7231d578bfff64b3619c47496f59c84cb01b9b2de/tree_sitter_objectscript-1.11.0-cp38-abi3-win_amd64.whl",
+        "sha256": "c27dd7fb736f5da50b6932ee3e8bbefde08641263e9cd39f6ce171d3650c9d65"
       }
     }
   }
