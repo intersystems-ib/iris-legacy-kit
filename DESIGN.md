@@ -125,6 +125,13 @@ diagnostics as SARIF 2.1.0 for code scanning.
 risky to change. The hook reports only the ones an edit **adds** to a routine, compared with its
 committed version; `/iris-legacy:lint` lists them all before a refactor.
 
+**Macro arguments.** Since tree-sitter-objectscript 2.0, the grammar keeps a macro's arguments as
+text (`$$$AssertEquals(x, ^G(1))`): a macro substitutes text, so its arguments need not be
+expressions, and 1.x could not parse those that are not. The global map parses that text itself
+as an argument list, so a global in a macro argument is mapped as before; an argument that is not
+an expression on its own is skipped. The smell rules run on the grammar's tree and do not see
+inside macro arguments.
+
 ## 5. Auto-improve: findings filed upstream
 
 **Capture.** When Claude meets a tool defect (a false positive, a tool that returns wrong data, a
@@ -188,6 +195,9 @@ sanitizer, and the release watch. Checks against a live IRIS run only when one a
   bootstrap and the MCP server's tool list on Windows; a Claude Code session on Windows and the
   Docker stack's scripts there are not covered yet. x86_64 only: ascot and iris-interop-dev
   publish no Windows arm64 build.
+- The smell rules do not see inside a macro's arguments (grammar 2.0 keeps them as text): a naked
+  reference or a `$ZU` call there is not reported. ascot, which has its own parser, still checks
+  them; the global map parses them itself.
 - Endpoint protection on a managed machine can stop the first install, which downloads binaries
   and runs them (seen once, cause not established; later runs completed). `setup.sh` does not
   clear quarantine flags. `/iris-legacy:setup` resumes a stopped install: it keeps each download

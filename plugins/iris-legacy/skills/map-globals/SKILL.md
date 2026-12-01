@@ -25,7 +25,8 @@ reference, `--json` everything. Needs `uv`; the grammar comes from the kit's che
 
 The map is static: it does not see a global reached through a local copy
 (`S X=^G(1) ... $P(X,U,2)`), through another routine's parameters, or built at run time
-(`@NAME`, `XECUTE`). Read the code for those, starting from the labels the map names.
+(`@NAME`, `XECUTE`), nor one named only in a macro's definition (a global written in a macro's
+arguments is mapped). Read the code for those, starting from the labels the map names.
 
 ## 2. Read the writers
 

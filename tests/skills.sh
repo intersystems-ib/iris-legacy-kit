@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # K4 skill tests. The global map behind map-globals: its summary of the OMS fixture matches the
-# golden output, one global can be selected, JSON parses. The characterize template: it compiles,
-# and its Capture and Drive helpers work, in the OMS demo's IRIS when its Atelier REST answers
-# (as throwaway ZZ* probes, deleted again). Prints PASS/FAIL per check.
+# golden output, one global can be selected, JSON parses, globals in macro arguments are mapped.
+# The characterize template: it compiles, and its Capture and Drive helpers work, in the OMS demo's
+# IRIS when its Atelier REST answers (as throwaway ZZ* probes, deleted again). Prints PASS/FAIL per
+# check.
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN="$KIT/plugins/iris-legacy"
@@ -26,6 +27,12 @@ if command -v uv >/dev/null; then
   check "--global SORD: ^SORD, plus indirect references that name it" 'jq -e "([.references[] | select(.shape != \"@\") | .glob] | unique == [\"SORD\"]) and ([.references[] | select(.shape == \"@\")] | length > 0)" "$WORK/g.json" >/dev/null'
   check "a path argument is relative to the project" '"$GM" --json src/rtn/OMORDL.mac | jq -e ".files == [\"src/rtn/OMORDL.mac\"]" >/dev/null'
   check "a missing path is an error" '! "$GM" src/nope >/dev/null 2>&1'
+  # Macro arguments, which the grammar keeps as text since 2.0: nested macros, a second argument
+  # list, an argument that is a command, line breaks, a naked reference after a macro.
+  refs='.references[] | "\(.unit):\(.label) \(.line):\(.col) \(.text) \(.op)"
+    + (if .piece != "" then " piece " + .piece else "" end) + (if .resolved != "" then " = " + .resolved else "" end)'
+  "$GM" --json ../globalmap-macros 2>&1 | jq -r "$refs" 2>&1 | tr -d '\r' >"$WORK/m.txt"
+  check "globals in macro arguments are mapped" 'diff -u "$KIT/tests/fixtures/globalmap-macros/expected.txt" "$WORK/m.txt" >"$WORK/m.diff"' || cat "$WORK/m.diff"
 else
   skip "global map (no uv)"
 fi
