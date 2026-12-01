@@ -72,8 +72,15 @@ check "--hook prints one ready line" '[[ "$("$PLUGIN/scripts/setup.sh" --hook)" 
 
 # No jq on the machine: setup.sh reads the jq pin without jq (jq_pin), installs that jq first,
 # then the rest. jq_pin must read what jq reads, for every platform.
-check "jq_pin reads the jq pin as jq does, for every platform" 'for p in $(jq -r ".jq.assets | keys[]" "$PLUGIN/versions.json"); do
-  [[ "$(source "$PLUGIN/scripts/common.sh" && jq_pin "$p")" == "$(jq -r --arg p "$p" ".jq as \$x | \$x.assets[\$p] as \$a | (\$x.url | sub(\"[{]version[}]\"; \$x.version) | sub(\"[{]asset[}]\"; \$a.name)) + \" \" + \$a.sha256" "$PLUGIN/versions.json")" ]] || exit 1; done'
+# jq_pin and jq, for every platform (CRs dropped: jq.exe ends its lines with CRLF without -b).
+jq_pin_vs_jq() (
+  for p in $(jq -r ".jq.assets | keys[]" "$PLUGIN/versions.json" | tr -d '\r'); do
+    a=$(source "$PLUGIN/scripts/common.sh" && jq_pin "$p")
+    b=$(jq -r --arg p "$p" '.jq as $x | $x.assets[$p] as $a | ($x.url | sub("[{]version[}]"; $x.version) | sub("[{]asset[}]"; $a.name)) + " " + $a.sha256' "$PLUGIN/versions.json" | tr -d '\r')
+    [[ "$a" == "$b" ]] || { echo "    $p: jq_pin '$a', jq '$b'"; exit 1; }
+  done
+)
+check "jq_pin reads the jq pin as jq does, for every platform" 'jq_pin_vs_jq'
 # The PATH without jq: directories that hold one are left out, except the system's own, which are
 # replaced by a copy made of links to everything in them but jq.
 nojq=""
@@ -86,7 +93,7 @@ for d in "${dirs[@]}"; do
   fi
 done
 cp -R "$PLUGIN" "$WORK/nojq-kit"
-jq --arg c "$CACHE" '.jq.url = "file://\($c)/{asset}"' "$PLUGIN/versions.json" >"$WORK/nojq-kit/versions.json"
+jq --arg c "$CACHE" '.jq.url = "file://\($c)/{asset}"' "$PLUGIN/versions.json" | tr -d '\r' >"$WORK/nojq-kit/versions.json"
 export CLAUDE_PLUGIN_DATA="$WORK/data-nojq"
 mkdir -p "$CLAUDE_PLUGIN_DATA/dl" && find "$CACHE" -maxdepth 1 -type f ! -name '*.part' ! -name 'jq-*' -exec cp {} "$CLAUDE_PLUGIN_DATA/dl/" \;
 check "the test PATH has no jq" '! PATH="${nojq#:}" "$BASH" -c "command -v jq" >/dev/null'

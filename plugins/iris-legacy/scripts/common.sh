@@ -69,10 +69,11 @@ in_dirs() {
 
 # jq_pin PLATFORM: "URL SHA256" of the platform's pinned jq, read from versions.json without jq,
 # for setup.sh to install jq where there is none. versions.json is written by jq: two-space indent,
-# one key per line.
+# one key per line (LF or CRLF).
 jq_pin() {
   awk -v p="$1" '
     function val(s) { sub(/^[^:]*: *"/, "", s); sub(/",? *$/, "", s); return s }
+    { sub(/\r$/, "") }
     /^  "/ { split($0, a, "\""); tool = a[2]; plat = ""; next }
     tool != "jq" { next }
     /^    "version":/ { v = val($0) }
