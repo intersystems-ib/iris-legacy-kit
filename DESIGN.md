@@ -112,12 +112,17 @@ instance's own timeout applies.
 2. **Ask the environment:** Docker (licensed or Community, plus Web Gateway, load and reset
    scripts) or an existing development instance (host, web port, namespace; the password from an
    environment variable, never committed). Refuse a namespace that looks like production.
+   On an existing instance, ask where source control lives (`client`, `none`, `server`, `ccr`):
+   it decides whether the files or IRIS hold the truth. Asked, not guessed, because the class that
+   would tell can only be read once connected; step 4 reads it and checks the answer.
 3. **Write** the connection file, the kit config, `CLAUDE.md` from the template (with what it
    detected: error trap and log global, `U="^"` style conventions, test package),
    `.claude/settings.json` (permissions, marketplace, plugin enabled), `.gitignore` lines.
 4. **Prove the loop:** install the tools, check Atelier REST, compile one document, make a
    deliberate compile error in a scratch routine and confirm the hook's message reaches Claude,
-   then delete the probe and end the Atelier session.
+   then delete the probe and end the Atelier session. With IRIS as the truth, take the local copy from IRIS first.
+   Under source control in IRIS (`server`, `ccr`) no probe is written: the namespace's hooks would
+   record it.
 5. **Baseline:** global map summary and lint baseline (counts of smells and filtered ascot hits).
 6. **Show the diff;** commit nothing.
 
@@ -194,6 +199,13 @@ machine and Git for Windows installed for the user, a second time through `iex`,
 Claude Code itself start the kit's MCP server (`claude mcp list`).
 
 ## 7. Known limits
+
+- With IRIS as the truth, the local copy is as fresh as the last check: each session start, and
+  each document before its edit. A document read through the MCP tools or grep between those can
+  be older than IRIS's; an edit never starts from it. A conflict sets the local edit aside rather
+  than merging: the agent re-applies it on IRIS's version.
+- The source-control mode is checked against the namespace's class once, at bootstrap. A
+  namespace that gains or loses source control later needs the bootstrap's step 3 again.
 
 - Skills run kit scripts by their installed path (`${CLAUDE_PLUGIN_ROOT}/scripts/...`), which a
   project allow list cannot name in advance, so those commands ask for permission.

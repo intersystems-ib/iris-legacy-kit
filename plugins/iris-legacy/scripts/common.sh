@@ -19,8 +19,24 @@
 #     "publish": [{"dir": "ui", "command": "scripts/ui.sh"}], run after an edit under dir
 #     "lint": {"ascot": true, "smells": true, "ascotCodes": ["A6851", ...],
 #              "ascotIris": ["decl/app.d.json"]},                   declarations asked first
-#     "toolset": "routines"                                   the MCP server's profile (mcp.py)
+#     "toolset": "routines",                                  the MCP server's profile (mcp.py)
+#     "sourceControl": "client" | "none" | "server" | "ccr",  where source control lives
+#                                                             (bootstrap step 3; absent: client)
+#     "sync": {"match": ["App*"], "exclude": ["App.Old.*"]}   which IRIS documents the local copy
+#                                                             holds (none, server, ccr)
 #   }
+#
+# sourceControl, and what the hooks do with it:
+#   client   git on the developer's machine; the files are the truth. On a shared instance an
+#            upload is checked: a document someone changed in IRIS since this copy last uploaded
+#            it is not overwritten (its IRIS version goes to $CONFLICTS).
+#   none     no source control at all; IRIS holds the truth, the files are a copy committed to git
+#            as its history. Before an edit the copy is refreshed from IRIS; a save never
+#            overwrites a version saved in IRIS since the copy was taken.
+#   server   source-control hooks in IRIS (a %Studio.SourceControl class); as none, and the copy
+#            stays out of git.
+#   ccr      InterSystems CCR (%Studio.SourceControl.ISC): as server, plus IRIS_INTEROP_SCM=ccr for
+#            the MCP server and the iris-interop-skills hooks.
 
 # Windows: the hooks run in Git Bash (Git for Windows), where Claude Code's paths (C:/Users/...)
 # become /c/Users/..., the form bash compares and globs. npath turns one back for a file that a
@@ -56,6 +72,29 @@ conf() { [[ -f "$CONF" ]] && jq -r "$1 // empty" "$CONF" 2>/dev/null; }
 
 # source_dirs: the configured source directories, one per line, relative to ROOT
 source_dirs() { conf '.sourceDirs[]?'; }
+
+# The sync store (what IRIS version each local copy came from) and where an IRIS version that
+# could not be applied goes. Both are per developer and gitignored.
+SYNC_STORE=.claude/iris-legacy-sync.json
+CONFLICTS=.claude/iris-legacy-conflicts
+
+# scm_mode: the project's sourceControl, client when unset
+scm_mode() { local m; m=$(conf .sourceControl); echo "${m:-client}"; }
+
+# iris_truth: 0 when IRIS holds the truth (none, server, ccr)
+iris_truth() { case "$(scm_mode)" in none | server | ccr) return 0 ;; *) return 1 ;; esac; }
+
+# sync_flags: the arguments `iris-interop-dev hook post-edit` takes for this project, one per line.
+# Docker (one developer, client) needs none: the upload overwrites, as it always has.
+sync_flags() {
+  if iris_truth; then
+    printf '%s
+' --sync-store "$SYNC_STORE" --truth iris
+  elif [[ "$(conf .environment)" != docker ]]; then
+    printf '%s
+' --sync-store "$SYNC_STORE" --truth files
+  fi
+}
 
 # in_dirs DIR LIST: 0 when DIR (absolute, resolved) is inside one of LIST (relative to ROOT)
 in_dirs() {
