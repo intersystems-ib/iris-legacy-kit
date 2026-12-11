@@ -116,7 +116,8 @@ container = "app-iris"    # Docker dev stack only: the IRIS container, for the t
   "container": "app-iris",
   "publish": [{ "dir": "ui", "command": "scripts/ui.sh" }],
   "lint": { "ascot": true, "smells": true },
-  "toolset": "routines"
+  "toolset": "routines",
+  "sourceControl": "client"
 }
 ```
 
@@ -134,6 +135,12 @@ container = "app-iris"    # Docker dev stack only: the IRIS container, for the t
   (default 3). Findings go to this repo's issues, sanitized and checked for duplicates first,
   unless `IRIS_LEGACY_REPORT_TO=upstream` is set (the kit owner's environment only, where
   `IRIS_LEGACY_FINDINGS` points at the owner's findings ledger).
+- `sourceControl` (optional, default `client`): where source control lives, which decides what
+  the files are. The bootstrap asks for it on an existing instance and checks the answer against
+  the namespace's source-control class; a Docker instance is always `client`. See
+  [Source control](#source-control).
+- `sync` (optional; `none`, `server`, `ccr`): `match` and `exclude` patterns over IRIS document
+  names, for a local copy of part of the namespace.
 - `toolset` (optional, default `routines`): the MCP server's profile, any one the pinned
   iris-interop-dev has (`routines`, `interop`, ...), or `interop,routines` for a project that also
   has productions (below). An `IRIS_TOOLSET` in the environment does
@@ -190,6 +197,32 @@ applies:
 Its Write and Edit hooks act only on `.cls` files, so routine edits pass through them unchanged.
 Its prompt hook still suggests interop skills by keyword on every prompt, routine work included.
 
+## Source control
+
+Where source control lives decides which side holds the truth, and the hooks work from that.
+
+| `sourceControl` | The truth | The local files | Before an edit | After an edit |
+| --- | --- | --- | --- | --- |
+| `client` | the files (git on each developer's machine) | the code | — | upload and compile. On a shared instance the upload is checked: a document someone changed in IRIS since this copy last uploaded it is not overwritten; the edit stays in the file, IRIS's version goes to `.claude/iris-legacy-conflicts/`, and saving again is the decision to overwrite it |
+| `none` | IRIS, no source control at all (code edited in Studio or over `isfs://`) | a copy, committed to git as the history of the code | the copy is refreshed from IRIS if IRIS has a newer version (the edit is redone on it) | save checked against the version the copy came from, compile |
+| `server` | IRIS, with source-control hooks (a `%Studio.SourceControl` class) | a copy, out of git | as `none` | as `none`; a save the hooks refuse (not checked out) comes back with their reason |
+| `ccr` | IRIS, under CCR (`%Studio.SourceControl.ISC`) | a copy, out of git | as `none` | as `server`; CLAUDE.md carries the CCR rules (never check in or change a CCR's state), and `IRIS_INTEROP_SCM=ccr` makes the MCP server's `iris_doc` put checked too |
+
+With IRIS as the truth (`none`, `server`, `ccr`):
+
+- Each session starts by refreshing the copy from IRIS (`scripts/sync.sh`, only the documents
+  whose IRIS version moved). The first copy is taken by the bootstrap.
+- When IRIS changed under local edits, before an edit or at a save, IRIS wins: the file gets
+  IRIS's version and the local text goes to `.claude/iris-legacy-conflicts/yours/`, to be
+  re-applied. Nobody's change is lost, and nothing unmerged can be saved over a colleague's.
+- When IRIS stores a different text than was saved (a source-control hook added a line), the file
+  gets IRIS's version.
+- Nothing is deleted on either side by a sync: a document deleted in IRIS is reported.
+
+The record of what IRIS version each copy came from is `.claude/iris-legacy-sync.json`, per
+developer and gitignored, like `.claude/iris-legacy-conflicts/`. The commands behind it are
+iris-interop-dev's `sync`, `hook pre-edit` and `hook post-edit --sync-store`.
+
 ## What it contains
 
 | Path | What |
@@ -197,13 +230,14 @@ Its prompt hook still suggests interop skills by keyword on every prompt, routin
 | `.claude-plugin/marketplace.json` | The marketplace: one plugin, `iris-legacy` |
 | `plugins/iris-legacy/.claude-plugin/plugin.json` | Plugin manifest |
 | `plugins/iris-legacy/versions.json` | The only place versions and checksums are pinned: iris-interop-dev, ascot (with the IRIS declarations from its npm package), ast-grep, tree-sitter-objectscript, jq, uv |
-| `plugins/iris-legacy/hooks/hooks.json` | SessionStart: install the tools, then name the findings not filed yet. PostToolUse on edits: compile hook, then lint hook |
+| `plugins/iris-legacy/hooks/hooks.json` | SessionStart: install the tools, refresh the local copy from IRIS (when IRIS holds the truth), then name the findings not filed yet. PreToolUse on edits: start from IRIS's version (when IRIS holds the truth). PostToolUse on edits: compile hook, then lint hook |
 | `plugins/iris-legacy/.mcp.json` | MCP server `iris`: the pinned iris-interop-dev, started in the project root with the project's profile (`toolset`, default `routines`) |
 | `plugins/iris-legacy/scripts/setup.sh` | Installs and checks the pinned tools (`--check`, `--hook`) |
-| `plugins/iris-legacy/scripts/post-edit.sh` | Compile hook: upload and compile edits in the source dirs; compile errors back to Claude |
+| `plugins/iris-legacy/scripts/post-edit.sh` | Compile hook: upload (checked, per `sourceControl`) and compile edits in the source dirs; compile errors and conflicts back to Claude |
+| `plugins/iris-legacy/scripts/pre-edit.sh`, `sync.sh` | With IRIS as the truth: start each edit from IRIS's version; refresh the local copy from IRIS |
 | `plugins/iris-legacy/scripts/lint.sh` | Lint hook and on-demand checks: filtered ascot, plus legacy smells an edit adds; `--sarif` for CI |
 | `plugins/iris-legacy/scripts/report.sh` | The auto-improve loop: findings ledger, dedupe, sanitizer, filing with gh |
-| `plugins/iris-legacy/scripts/bootstrap.sh` | The bootstrap's steps: `detect`, `convert`, `write`, `prove`, `baseline` |
+| `plugins/iris-legacy/scripts/bootstrap.sh` | The bootstrap's steps: `detect`, `convert`, `write`, `scm-class`, `sync`, `prove`, `baseline` |
 | `plugins/iris-legacy/scripts/globalmap.sh`, `plugins/iris-legacy/tools/globalmap/` | The global map (tree-sitter), with the pinned grammar and a hash-locked `tree-sitter` |
 | `plugins/iris-legacy/scripts/mcp.py`, `common.sh` | MCP entry point, started by the kit's `uv`; shared project and config lookup, Windows paths |
 | `install.ps1` | Windows: Git for Windows, Claude Code, the kit in the project and its tools, in one step |

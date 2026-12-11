@@ -3,8 +3,15 @@
 # agent. Acts only in a kit project (one with .claude/iris-legacy.json).
 #
 #   ObjectScript file in a source dir      upload and compile it in IRIS through
-#                                          `iris-interop-dev hook post-edit`:
+#                                          `iris-interop-dev hook post-edit` (checked against the
+#                                          version the copy came from, except in Docker):
 #     compile errors, or no answer from IRIS   exit 2, message on stderr (the channel the model reads)
+#     IRIS holds a newer version               exit 2. Files as the truth (client): the edit stays
+#                                              in the file, IRIS's version goes to
+#                                              .claude/iris-legacy-conflicts/. IRIS as the truth:
+#                                              the file gets IRIS's version, the edit goes to
+#                                              .claude/iris-legacy-conflicts/yours/
+#     a source-control hook refused the save   exit 2, with the hook's reason
 #     clean compile                            exit 0, one line of JSON additionalContext
 #   file in a publish dir                  run that dir's publish command
 #   ObjectScript file outside the source dirs  exit 0, a note that it was not uploaded
@@ -57,4 +64,8 @@ if [[ ! -f "$ROOT/.iris-agentic-dev.toml" ]]; then
   echo "$file was NOT compile-checked: no .iris-agentic-dev.toml in $ROOT says which IRIS to use." >&2
   exit 2
 fi
-cd "$ROOT" && exec "$IID" hook post-edit <<<"$payload"
+# The source-control mode decides how the save is made (common.sh, sync_flags): checked against
+# the version the copy came from, and with IRIS as the truth, the file gets back what IRIS stored.
+flags=()
+while IFS= read -r f; do [[ -n "$f" ]] && flags+=("$f"); done < <(sync_flags)
+cd "$ROOT" && exec "$IID" hook post-edit ${flags[@]+"${flags[@]}"} <<<"$payload"

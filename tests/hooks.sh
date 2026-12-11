@@ -221,6 +221,52 @@ reset
 RC=0; OUT=$(mcp "$WORK/nowhere" </dev/null 2>&1); RC=$?
 expect "no connection file: refuses to start" 1 'no \.iris-agentic-dev\.toml'
 
+echo "== source-control modes (a stand-in iris-interop-dev that logs its arguments)"
+case "${OSTYPE:-}" in
+  msys* | cygwin*) echo "SKIP source-control modes: the stand-in is a script, not an .exe" ;;
+  *)
+  STUB="$WORK/stubdata"; mkdir -p "$STUB/bin"
+  cat >"$STUB/bin/iris-interop-dev" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG"
+cat >/dev/null
+[[ "$1" == sync ]] && printf '%s\n' '{"listed":3,"written":["A.mac"],"updated":[],"set_aside":["B.mac"],"deleted_in_iris":[],"without_source":[],"unchanged":1,"check_only":false}'
+exit 0
+EOF2
+  chmod +x "$STUB/bin/iris-interop-dev"
+  export STUB_LOG="$WORK/stub.log"
+  mode() {  # mode SOURCECONTROL ENVIRONMENT: set them in the kit config
+    jq --arg m "$1" --arg e "$2" '.sourceControl = $m | .environment = $e | .sync = {match: ["OM*"]}' \
+      "$PROJ/.claude/iris-legacy.json" >"$WORK/conf" && cp "$WORK/conf" "$PROJ/.claude/iris-legacy.json"
+  }
+  stub() {  # stub SCRIPT [FILE [ARG]]: run a kit script against the stand-in; sets RC, OUT, ERR, LOG
+    : >"$STUB_LOG"
+    payload "${2:-$PROJ/src/rtn/OMORDL.mac}" | CLAUDE_PLUGIN_DATA="$STUB" "$P/scripts/$1" ${3:+"$3"} >"$WORK/out" 2>"$WORK/err"
+    RC=$?; OUT=$(cat "$WORK/out"); ERR=$(cat "$WORK/err"); LOG=$(cat "$STUB_LOG")
+  }
+  logged() {  # logged NAME WANT: the stand-in's argument log is exactly WANT
+    if [[ "$LOG" == "$2" ]]; then echo "PASS $1"; else echo "FAIL $1"; printf '    got: %s\n    want: %s\n' "$LOG" "$2"; fails=$((fails + 1)); fi
+  }
+  mode client docker
+  stub post-edit.sh; logged "client, Docker: the upload overwrites, as before" "hook post-edit"
+  stub pre-edit.sh; logged "client: no pre-edit check" ""
+  stub sync.sh "" --hook; logged "client: no sync at session start" ""
+  mode client existing
+  stub post-edit.sh; logged "client, shared instance: the upload is checked" "hook post-edit --sync-store .claude/iris-legacy-sync.json --truth files"
+  for m in none server ccr; do
+    mode "$m" existing
+    stub post-edit.sh; logged "$m: the save is checked, IRIS is the truth" "hook post-edit --sync-store .claude/iris-legacy-sync.json --truth iris"
+    stub pre-edit.sh; logged "$m: the edit starts from IRIS's version" "hook pre-edit --sync-store .claude/iris-legacy-sync.json"
+  done
+  stub pre-edit.sh "$PROJ/README.md"; logged "pre-edit: not ObjectScript, not checked" ""
+  stub pre-edit.sh "$WORK/elsewhere/X.mac"; logged "pre-edit: outside the source dirs, not checked" ""
+  mkdir -p "$PROJ/src/rtn" && stub pre-edit.sh "$PROJ/src/rtn/ZZNEW.mac"; logged "pre-edit: a file being created is checked (its folder is in the project)" "hook pre-edit --sync-store .claude/iris-legacy-sync.json"
+  stub sync.sh "" --hook; logged "session start: the sync, with the kit config's scope" "sync --sync-store .claude/iris-legacy-sync.json --dir src --match OM*"
+  expect "session start: one line on what moved" 0 "1 new from IRIS \(A\.mac\)" "1 differed from IRIS \(B\.mac\).*conflicts/yours/"
+  stub sync.sh "" --check; logged "sync.sh --check" "sync --sync-store .claude/iris-legacy-sync.json --dir src --match OM* --check"
+  reset ;;
+esac
+
 echo "== smell rules"
 cfg=$(source "$P/scripts/common.sh" && sg_config)
 RC=0; OUT=$("$CLAUDE_PLUGIN_DATA/bin/ast-grep" test -c "$cfg" --custom-languages allow --skip-snapshot-tests 2>&1); RC=$?

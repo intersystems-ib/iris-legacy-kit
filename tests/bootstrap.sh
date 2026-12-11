@@ -144,7 +144,7 @@ check "the kit block is regenerated, notes outside it kept" '! grep -q "^EDITED"
 echo "== write, existing instance"
 fresh existing
 printf '# Our app\n\nKeep me.\n' >"$P/CLAUDE.md"
-"$B" write --mode existing --host iris-dev.example --web-port 443 --scheme https --web-prefix iris --namespace APPDEV >"$WORK/w3" 2>&1; rc=$?
+"$B" write --mode existing --source-control client --host iris-dev.example --web-port 443 --scheme https --web-prefix iris --namespace APPDEV >"$WORK/w3" 2>&1; rc=$?
 check "write succeeds" '[[ $rc == 0 ]]'
 check "toml: no credentials" '! grep -qE "^(username|password)" "$P/.iris-agentic-dev.toml"'
 check "toml: host, https, prefix, namespace" 'grep -q "^host = \"iris-dev.example\"" "$P/.iris-agentic-dev.toml" && grep -q "^scheme = \"https\"" "$P/.iris-agentic-dev.toml" && grep -q "^web_prefix = \"iris\"" "$P/.iris-agentic-dev.toml" && grep -q "^namespace = \"APPDEV\"" "$P/.iris-agentic-dev.toml"'
@@ -166,14 +166,14 @@ jq -n --arg r "$(cd "$P" && pwd -P)" '{
                 "playwright": { command: "npx", args: ["@playwright/mcp@latest"] } },
   projects: { ($r): { mcpServers: { "my-iris": { command: "/usr/local/bin/iris-interop-dev", args: ["mcp"] } } } }
 }' >"$CLAUDE_CONFIG_DIR/.claude.json"
-"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV >"$WORK/s1" 2>&1; rc=$?
+"$B" write --mode existing --source-control client --host iris-dev.example --web-port 80 --namespace APPDEV >"$WORK/s1" 2>&1; rc=$?
 check "write succeeds" '[[ $rc == 0 ]]'
 check "user scope, standard name: named as hidden by the deny rule" 'grep -q "server iris-interop-dev (user scope) also starts here; the deny rule" "$WORK/s1"'
 check "local scope, other name: its deny rule named" 'grep -q "server my-iris (local scope) also starts here.*\"mcp__my-iris\"" "$WORK/s1"'
 check "project .mcp.json: named" 'grep -q "server proj-iris (.mcp.json) also starts here.*\"mcp__proj-iris\"" "$WORK/s1"'
 check "servers that are not IRIS: no note" '! grep -qE "server (playwright|docs) " "$WORK/s1"'
 echo '{ not json' >"$CLAUDE_CONFIG_DIR/.claude.json"
-"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV >"$WORK/s2" 2>&1; rc=$?
+"$B" write --mode existing --source-control client --host iris-dev.example --web-port 80 --namespace APPDEV >"$WORK/s2" 2>&1; rc=$?
 check "an unreadable Claude Code config: write still succeeds" '[[ $rc == 0 ]] && grep -q "server proj-iris (.mcp.json)" "$WORK/s2"'
 echo '{}' >"$CLAUDE_CONFIG_DIR/.claude.json"
 
@@ -184,14 +184,50 @@ check "not a git repo: refused" '[[ $rc != 0 ]] && grep -q "not a git repository
 fresh prod
 for args in "--namespace OMSPROD --host localhost" "--namespace %SYS --host localhost" "--namespace APP --host prd-iris.example" "--namespace LIVE --host localhost"; do
   # shellcheck disable=SC2086
-  "$B" write --mode existing --web-port 80 $args >"$WORK/r2" 2>&1; rc=$?
+  "$B" write --mode existing --source-control client --web-port 80 $args >"$WORK/r2" 2>&1; rc=$?
   check "refused: $args" '[[ $rc != 0 ]] && grep -q "looks like production" "$WORK/r2" && [[ ! -e "$P/.iris-agentic-dev.toml" && ! -e "$P/CLAUDE.md" ]]'
 done
-"$B" write --mode existing --web-port 80 --namespace PRODUCTS --host localhost --not-production >"$WORK/r3" 2>&1; rc=$?
+"$B" write --mode existing --source-control client --web-port 80 --namespace PRODUCTS --host localhost --not-production >"$WORK/r3" 2>&1; rc=$?
 check "--not-production lets PRODUCTS through" '[[ $rc == 0 ]] && grep -q "^namespace = \"PRODUCTS\"" "$P/.iris-agentic-dev.toml"'
 fresh badsrc
 "$B" write --mode docker --source-dir ../elsewhere >"$WORK/r4" 2>&1; rc=$?
 check "source dir outside the project: refused" '[[ $rc != 0 ]] && grep -q "not a folder inside the project" "$WORK/r4"'
+
+echo "== write: where source control lives"
+fresh scm-missing
+"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV >"$WORK/m0" 2>&1; rc=$?
+check "existing without --source-control: refused, nothing written" '[[ $rc != 0 ]] && grep -q "needs --source-control" "$WORK/m0" && [[ ! -e "$P/.iris-agentic-dev.toml" ]]'
+"$B" write --mode docker --name kit-test --source-control none >"$WORK/m1" 2>&1; rc=$?
+check "docker with another mode: refused" '[[ $rc != 0 ]] && grep -q "it is client" "$WORK/m1"'
+"$B" write --mode existing --host h --web-port 80 --namespace APPDEV --source-control client --sync-match "A*" >"$WORK/m2" 2>&1; rc=$?
+check "client with --sync-match: refused" '[[ $rc != 0 ]] && grep -q "are for none, server and ccr" "$WORK/m2"'
+fresh scm-client
+"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV --source-control client >/dev/null 2>&1
+check "client: the files are the truth, uploads are checked on the shared instance" 'jq -e ".sourceControl == \"client\"" "$P/.claude/iris-legacy.json" >/dev/null && grep -q "is the source of truth. It runs in IRIS" "$P/CLAUDE.md" && grep -q "an upload never overwrites a version someone changed" "$P/CLAUDE.md" && ! grep -q "IRIS namespace \`APPDEV\` .*is the source of truth" "$P/CLAUDE.md"'
+check "every mode: the sync store and conflicts are gitignored" 'grep -qxF ".claude/iris-legacy-sync.json" "$P/.gitignore" && grep -qxF ".claude/iris-legacy-conflicts/" "$P/.gitignore"'
+check "client: the source dir is not gitignored" '! grep -qxF "/src/" "$P/.gitignore"'
+# none: the code lives only in IRIS, so the repository has none yet.
+P="$WORK/scm-none"; mkdir -p "$P" && git -C "$P" init -q; export CLAUDE_PROJECT_DIR="$P"
+"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV --source-control none >"$WORK/m3" 2>&1; rc=$?
+check "none: an empty repository is fine, src/ is made" '[[ $rc == 0 && -d "$P/src" ]] && jq -e ".sourceDirs == [\"src\"] and .sourceControl == \"none\"" "$P/.claude/iris-legacy.json" >/dev/null'
+check "none: IRIS is the truth, the copy is committed" 'grep -q "IRIS namespace \`APPDEV\` on the shared development instance \`iris-dev.example\` is the source of truth" "$P/CLAUDE.md" && grep -q "committed to git as the history" "$P/CLAUDE.md" && ! grep -qxF "/src/" "$P/.gitignore"'
+check "none: says to take the copy from IRIS" 'grep -q "run bootstrap.sh sync" "$WORK/m3"'
+check "none: no client-only rule in CLAUDE.md, no tag left" '! grep -q "Anything that exists only in IRIS is lost" "$P/CLAUDE.md" && ! grep -qE "^<!--/?[a-z]+-->$" "$P/CLAUDE.md"'
+fresh scm-server
+git -C "$P" add -A
+"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV --source-control server >"$WORK/m4" 2>&1; rc=$?
+check "server: the copy is gitignored" '[[ $rc == 0 ]] && grep -qxF "/src/" "$P/.gitignore"'
+check "server: names the files git still tracks" 'grep -q "git already tracks files in" "$WORK/m4"'
+check "server: check-out through iris_source_control" 'grep -q "Source control lives in IRIS" "$P/CLAUDE.md" && grep -q "action=checkout" "$P/CLAUDE.md"'
+P="$WORK/scm-ccr"; mkdir -p "$P" && git -C "$P" init -q; export CLAUDE_PROJECT_DIR="$P"
+"$B" write --mode existing --host iris-dev.example --web-port 80 --namespace APPDEV --source-control ccr --sync-match "APP*" --sync-exclude "APP.Old.*" >"$WORK/m5" 2>&1; rc=$?
+check "ccr: written, with the sync scope" '[[ $rc == 0 ]] && jq -e ".sourceControl == \"ccr\" and .sync == {match: [\"APP*\"], exclude: [\"APP.Old.*\"]}" "$P/.claude/iris-legacy.json" >/dev/null'
+check "ccr: IRIS_INTEROP_SCM=ccr in settings env and .claude/iis-scm" 'jq -e ".env.IRIS_INTEROP_SCM == \"ccr\"" "$P/.claude/settings.json" >/dev/null && grep -qx ccr "$P/.claude/iis-scm"'
+check "ccr: the CCR rules, the copy gitignored" 'grep -q "Never\*\* check in, submit" "$P/CLAUDE.md" && grep -q "%AddToSourceControl" "$P/CLAUDE.md" && grep -qxF "/src/" "$P/.gitignore"'
+check "ccr: no other mode's section" '! grep -q "Source control lives in IRIS: its hooks" "$P/CLAUDE.md" && ! grep -q "committed to git as the history" "$P/CLAUDE.md"'
+"$B" write --mode existing --host h --web-port 80 --namespace APPDEV --source-control none --sync-match 'a;rm' >"$WORK/m6" 2>&1; rc=$?
+check "a sync pattern with other characters: refused" '[[ $rc != 0 ]] && grep -q "document names, \* and ? only" "$WORK/m6"'
+check "scm-class: none, CCR, other hooks" '[[ $("$B" scm-class "" | jq -c .suggests) == "[\"client\",\"none\"]" && $("$B" scm-class "%Studio.SourceControl.ISC" | jq -c .suggests) == "[\"ccr\"]" && $("$B" scm-class "Acme.SC" | jq -c .suggests) == "[\"server\"]" ]]'
 
 echo "== baseline"
 fresh base
@@ -215,7 +251,7 @@ atelier() { curl -s --max-time 10 -b "$JAR" -c "$JAR" -K - "$@" <<<'user = "_SYS
 trap 'grep -qs CSPSESSIONID "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "http://localhost:46080/api/atelier/?IRISLogout=end"; rm -rf "$WORK"' EXIT
 if [[ $(atelier -o /dev/null -w '%{http_code}' http://localhost:46080/api/atelier/) == 200 ]]; then
   fresh live
-  "$B" write --mode existing --host localhost --web-port 46080 --namespace OMS >/dev/null 2>&1
+  "$B" write --mode existing --source-control client --host localhost --web-port 46080 --namespace OMS >/dev/null 2>&1
   IRIS_USERNAME=_SYSTEM IRIS_PASSWORD=SYS "$B" prove >"$WORK/p1" 2>&1; rc=$?
   sed 's/^/    prove: /' "$WORK/p1"
   check "prove passes" '[[ $rc == 0 ]] && grep -q "TESTS: 0 failed" "$WORK/p1"'
