@@ -75,9 +75,16 @@ converts headerless or exported routines, asks whether IRIS runs in Docker (it g
 stack) or on an existing development instance, writes the files below plus `CLAUDE.md` and the
 project settings, proves the compile-on-edit loop and records a baseline. It commits nothing.
 
-IRIS licence units: the kit's tools and scripts end every web session they open (`IRISLogout=end`),
-so on a key that counts users, edits do not use up units; the generated Docker stack also ends idle
-`/api/atelier` sessions after 60 s instead of IRIS's 3600 s. See [DESIGN.md](DESIGN.md#2-what-goes-where).
+IRIS licence units: the kit's tools and scripts end every web session they open (`IRISLogout=end`,
+and `CacheLogout=end`, which is what Caché reads), so on a key that counts users, edits do not use up
+units. Each MCP server holds one session, so up to 25 servers or subagents of one user share one
+unit; measured on Caché 2018.1.13. The generated Docker stack also ends idle `/api/atelier`
+sessions after 60 s instead of IRIS's 3600 s. See [DESIGN.md](DESIGN.md#2-what-goes-where).
+
+Caché 2018.1 and IRIS 2018.1 work over HTTP, as a development instance: iris-interop-dev's
+functional suite passes 70 of 72 cases on both (the other two are a version refusal and a
+source-control menu). Configure them without `container`: the docker transport runs
+`iris session`, and their terminals usually ask for a user name.
 
 ## Project files
 

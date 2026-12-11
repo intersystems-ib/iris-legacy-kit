@@ -439,10 +439,11 @@ prove() {
   base="${scheme:-http}://$host:$port${prefix:+/$prefix}/api/atelier"
   # Credentials on stdin (curl -K -), never on the command line.
   cred() { local u=${user//\\/\\\\} p=${pass//\\/\\\\}; u=${u//\"/\\\"}; p=${p//\"/\\\"}; printf 'user = "%s:%s"\n' "$u" "$p"; }
-  # One cookie jar, so these calls share one session, and IRISLogout=end ends it on exit: each open
-  # session holds a connection on the user's licence unit until it ends or times out.
+  # One cookie jar, so these calls share one session, and the logout ends it on exit: each open
+  # session holds a connection on the user's licence unit until it ends or times out. Both
+  # parameters, because Caché reads only CacheLogout and keeps the session on IRISLogout alone.
   PROVE_JAR=$(mktemp) PROVE_BASE=$base PROBE_FILE=""
-  trap 'grep -q CSPSESSIONID "$PROVE_JAR" && curl -s -o /dev/null --max-time 10 -b "$PROVE_JAR" "$PROVE_BASE/?IRISLogout=end"; rm -f "$PROVE_JAR" "${PROBE_FILE:-}"' EXIT
+  trap 'grep -q CSPSESSIONID "$PROVE_JAR" && curl -s -o /dev/null --max-time 10 -b "$PROVE_JAR" "$PROVE_BASE/?IRISLogout=end&CacheLogout=end"; rm -f "$PROVE_JAR" "${PROBE_FILE:-}"' EXIT
   http() { cred | curl -s -o /dev/null -w '%{http_code}' --max-time 10 -b "$PROVE_JAR" -c "$PROVE_JAR" -K - "$@"; }
 
   local c

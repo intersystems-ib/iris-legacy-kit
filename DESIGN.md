@@ -92,8 +92,12 @@ unit, shared by up to 25 connections; from the 26th, each connection takes a uni
 authenticated web session is a connection until it ends or times out, and IRIS keeps an
 `/api/atelier` session for 3600 s. A client that never ends its sessions therefore uses up a
 64-user key within an hour of edits. So every HTTP client the kit runs ends its sessions:
-iris-interop-dev (since 0.30.0, which the kit pins) logs out when each command ends, so each
-compile hook run leaves no session, and its MCP server keeps one. `bootstrap.sh prove` and the
+iris-interop-dev logs out when each command ends, so each compile hook run leaves no session, and
+its MCP server keeps one, from its startup probe to its exit (0.31.0, which the kit pins). Caché
+reads only `CacheLogout=end`, and keeps the session on `IRISLogout=end`; iris-interop-dev 0.31.0
+and `bootstrap.sh prove` send both. Measured on Caché 2018.1.13 (iris-legacy-kit#14): 20 parallel
+MCP servers held 1 unit and left no session after exit, where 0.30.0 took 52 units and left two
+sessions per server start for 3600 s. `bootstrap.sh prove` and the
 Docker stack's `scripts/check.sh` keep one cookie jar per run and send `IRISLogout=end` on exit,
 for each web application that gave them a session (Atelier, and the portal for `check.sh`). The
 Docker template also sets the `/api/atelier` session timeout to 60 s, as a safety net for any
@@ -215,6 +219,10 @@ Claude Code itself start the kit's MCP server (`claude mcp list`).
   tools, and fails; the hook's line says to reconnect it in `/mcp`. `install.ps1` installs the
   tools beforehand.
 - uv publishes often, so the release watch proposes uv pin bumps often.
+- Caché 2018.1 and IRIS 2018.1 are supported over HTTP only: the docker transport runs
+  `iris session` (not Caché's `csession`), and their terminals usually ask for a user name, which
+  iris-interop-dev reports as `DOCKER_LOGIN_REQUIRED` before falling back to HTTP. ascot's IRIS
+  declarations come from IRIS `%SYS`; how they fit Caché's `%` classes has not been checked.
 - The smell rules do not see inside a macro's arguments (grammar 2.0 keeps them as text): a naked
   reference or a `$ZU` call there is not reported. ascot, which has its own parser, still checks
   them; the global map parses them itself.
