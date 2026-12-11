@@ -99,6 +99,18 @@ jobs:
           # A project the bootstrap would have written, pointing at no IRIS: the server starts anyway.
           Copy-Item tests\fixtures\oms\.iris-agentic-dev.toml $env:IRIS_LEGACY_PROJECT
           Set-Content -Encoding ascii (Join-Path $env:IRIS_LEGACY_PROJECT '.claude\iris-legacy.json') '{"sourceDirs": ["src"]}'
+          # Claude Code checks no MCP server in a folder whose trust prompt was never accepted
+          # ("Not checked (folder not trusted; run `claude` here)", seen 2026-12-11). Nobody can
+          # answer the prompt on the runner, so record it as accepted, as the prompt does.
+          $cfgPath = Join-Path $HOME '.claude.json'
+          $cfg = if (Test-Path $cfgPath) { Get-Content -Raw $cfgPath | ConvertFrom-Json } else { [pscustomobject]@{} }
+          if (-not $cfg.projects) { $cfg | Add-Member -Force -NotePropertyName projects -NotePropertyValue ([pscustomobject]@{}) }
+          $dir = (Resolve-Path $env:IRIS_LEGACY_PROJECT).Path
+          foreach ($key in @($dir, ($dir -replace '\\', '/'))) {
+            $cfg.projects | Add-Member -Force -NotePropertyName $key -NotePropertyValue ([pscustomobject]@{ hasTrustDialogAccepted = $true })
+          }
+          # UTF-8 without a BOM: Windows PowerShell's `-Encoding utf8` writes one, which JSON.parse refuses.
+          [IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
           Push-Location $env:IRIS_LEGACY_PROJECT
           $list = & $claude mcp list 2>&1 | Out-String
           Pop-Location
