@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Release watch: compare the kit's pinned tools (plugins/iris-legacy/versions.json) with their
+# Release watch: compare the legacy pack's pinned tools (plugins/iris-legacy/versions.json) with their
 # latest releases and propose pin bumps. It reads the GitHub releases API and PyPI's JSON API and
 # never downloads a tool: the new checksums are the sha256 digests GitHub publishes for every
 # release asset and PyPI for every file.
