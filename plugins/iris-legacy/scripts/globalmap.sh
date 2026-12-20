@@ -29,7 +29,7 @@ done
 if ((${#paths[@]} == 0)); then
   while IFS= read -r d; do [[ -n "$d" ]] && paths+=("$d"); done < <(source_dirs)
 fi
-((${#paths[@]})) || { echo "globalmap: no PATH given and no sourceDirs in $CONF" >&2; exit 2; }
+((${#paths[@]})) || { echo "globalmap: no PATH given and no sourceDirs in $RUNTIME" >&2; exit 2; }
 
 cd "$ROOT" || exit 1
 sep=:; [[ -n "$WINDOWS" ]] && sep=';'

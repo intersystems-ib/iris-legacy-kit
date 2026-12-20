@@ -24,7 +24,7 @@
 # in as the customer's developer. IRIS_LEGACY_REPORT_TO=upstream files to the tool's own repo
 # (versions.json "issues"); that is the kit owner's mode.
 #
-# Tools: iris-interop-dev, ascot, ast-grep, tree-sitter-objectscript, kit (the kit's hooks,
+# Tools: iris-interop-dev, iris-dev (the runtime), ascot, ast-grep, tree-sitter-objectscript, kit (the kit's hooks,
 # skills, smell rules, ascot filter, setup). claude-code findings go to /feedback, not here.
 #
 # Dedupe scores (0 to 1, from the title words, the body words and shared distinctive tokens such
@@ -62,13 +62,27 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 # ---------- routing ---------------------------------------------------------------------------
 
+# The runtime's tools: iris-dev pins and installs them, so they are not in this pack's versions.json.
+RUNTIME_TOOLS="iris-interop-dev iris-dev"
+runtime_tool() { [[ " $RUNTIME_TOOLS " == *" $1 "* ]]; }
+# iris-dev's data directory, beside this plugin's (Claude Code names them <plugin>-<marketplace>):
+# where its iris-interop-dev is, for the version a finding reports. Best effort: a version it cannot
+# read is reported as unknown.
+RUNTIME_BIN="${CLAUDE_PLUGIN_DATA:-/nonexistent}/../iris-dev-intersystems-ib/bin"
+
 known_tool() {
   case "$1" in kit|claude-code) return 0 ;; esac
+  runtime_tool "$1" && return 0
   jq -e --arg t "$1" 'has($t)' "$VERSIONS" >/dev/null
 }
 
 upstream_repo() {  # upstream_repo TOOL: the tool's own issue tracker
-  if [[ "$1" == kit ]]; then echo "$KIT_REPO"; else jq -r --arg t "$1" '.[$t].issues // empty' "$VERSIONS"; fi
+  case "$1" in
+    kit) echo "$KIT_REPO" ;;
+    iris-interop-dev) echo intersystems-ib/iris-interop-dev ;;
+    iris-dev) echo intersystems-ib/iris-dev ;;
+    *) jq -r --arg t "$1" '.[$t].issues // empty' "$VERSIONS" ;;
+  esac
 }
 
 route() {  # route TOOL: where a finding is filed in this mode
@@ -82,6 +96,8 @@ tool_version() {  # the version the installed tool reports, else the pinned one
     kit) v="$KIT_VERSION" ;;
     claude-code) v=$(claude --version 2>/dev/null | awk 'NR==1 {print $1}') ;;
     tree-sitter-objectscript) v=$(jq -r '."tree-sitter-objectscript".version' "$VERSIONS") ;;
+    iris-interop-dev) v=$("$RUNTIME_BIN/iris-interop-dev$EXE" --version 2>/dev/null | awk 'NR==1 {print $2}'); v=${v:-"unknown (installed by iris-dev)"} ;;
+    iris-dev) v="unknown (the iris-dev plugin's version: claude plugin details iris-dev)" ;;
     *) [[ -x "$BIN/$1" ]] && v=$("$BIN/$1" --version 2>/dev/null | awk 'NR==1 {print $2}')
        [[ -n "$v" ]] || v="$(jq -r --arg t "$1" '.[$t].version' "$VERSIONS") (pinned; not installed)" ;;
   esac
@@ -152,7 +168,7 @@ validate() {  # validate JSON: the fields a finding needs
   local f=$1 t k
   t=$(jq -r '.tool // empty' <<<"$f"); k=$(jq -r '.kind // empty' <<<"$f")
   [[ -n "$t" ]] || die "a finding needs --tool"
-  known_tool "$t" || die "unknown tool '$t' (iris-interop-dev, ascot, ast-grep, tree-sitter-objectscript, kit, claude-code)"
+  known_tool "$t" || die "unknown tool '$t' (iris-interop-dev, iris-dev, ascot, ast-grep, tree-sitter-objectscript, kit, claude-code)"
   [[ -n "$k" ]] || die "a finding needs --kind ($KINDS)"
   [[ " $KINDS " == *" $k "* ]] || die "unknown kind '$k' ($KINDS)"
   [[ -n "$(jq -r '.title // empty' <<<"$f")" ]] || die "a finding needs --title"

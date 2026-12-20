@@ -43,7 +43,8 @@ Reading the results:
 - A smell scan reads the routine's syntax only. It cannot say whether a naked reference resolves
   to the right node; read the code (and the global map) for that.
 
-The project's `.claude/iris-legacy.json` lists the source dirs and can switch either check off
+The source dirs come from iris-dev's `.claude/iris-dev.json`. The legacy pack's
+`.claude/iris-legacy.json` can switch either check off
 (`"lint": {"ascot": false}` or `"smells": false`), replace the ascot code list (`"ascotCodes"`)
 or add declarations files asked before the kit's (`"ascotIris": ["path/to/file.d.json"]`). If the
 script says the tools are missing, use `/iris-legacy:setup`.

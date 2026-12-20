@@ -73,7 +73,7 @@ trap 'rm -rf "$WORK"' EXIT
 case "${1:-}" in
   --hook) ;;
   --sarif)
-    [[ -f "$CONF" ]] || { echo "lint.sh: $ROOT has no .claude/iris-legacy.json" >&2; exit 2; }
+    pack_on || { echo "lint.sh: $ROOT is not set up for the legacy pack (.claude/iris-dev.json and .claude/iris-legacy.json; run /iris-dev:bootstrap, then /iris-legacy:init)" >&2; exit 2; }
     lint_on ascot || { echo "lint.sh: ascot is switched off in the kit config" >&2; exit 2; }
     ascot_ready || { echo "lint.sh: ascot or its declarations are not installed; run /iris-legacy:setup" >&2; exit 2; }
     ascot_run sarif; [[ $? == 3 ]] && { echo "lint.sh: no source dir to check" >&2; exit 2; }
@@ -84,14 +84,14 @@ case "${1:-}" in
     [[ $(jq '[.runs[].results[]] | length' "$WORK/sarif") == 0 ]]; exit $? ;;
   --smells)
     shift
-    [[ -f "$CONF" ]] || { echo "lint.sh: $ROOT has no .claude/iris-legacy.json" >&2; exit 2; }
+    pack_on || { echo "lint.sh: $ROOT is not set up for the legacy pack (.claude/iris-dev.json and .claude/iris-legacy.json; run /iris-dev:bootstrap, then /iris-legacy:init)" >&2; exit 2; }
     smells_ready || { echo "lint.sh: ast-grep or the grammars are not installed; run /iris-legacy:setup" >&2; exit 2; }
     CFG=$(sg_config)
     if [[ $# -eq 0 ]]; then while IFS= read -r d; do [[ -n "$d" ]] && set -- "$@" "$d"; done <<<"$(source_dirs)"; fi
     rm -rf "$WORK"
     cd "$ROOT" && exec "$SG" scan -c "$CFG" --custom-languages allow --report-style short "$@" ;;
   "")
-    [[ -f "$CONF" ]] || { echo "lint.sh: $ROOT has no .claude/iris-legacy.json" >&2; exit 2; }
+    pack_on || { echo "lint.sh: $ROOT is not set up for the legacy pack (.claude/iris-dev.json and .claude/iris-legacy.json; run /iris-dev:bootstrap, then /iris-legacy:init)" >&2; exit 2; }
     out=$(ascot_filtered); rc=$?
     [[ -n "$out" ]] && echo "$out"
     if smells_ready; then
@@ -105,7 +105,7 @@ case "${1:-}" in
 esac
 
 # Hook mode.
-[[ -f "$CONF" ]] || exit 0
+pack_on || exit 0
 file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null)
 case "$file" in *.cls|*.mac|*.int|*.inc) ;; *) exit 0 ;; esac
 file=$(upath "$file")

@@ -53,10 +53,9 @@ mkdir -p "$CLAUDE_PLUGIN_DATA/dl" && find "$CACHE" -maxdepth 1 -type f ! -name '
 check "install succeeds" '"$PLUGIN/scripts/setup.sh" >"$WORK/i1" 2>&1'
 cat "$WORK/i1"
 check "every tool installed" '[[ $(grep "^installed" "$WORK/i1" | grep -vc " python ") -eq $TOOLS ]]'
-check "a Python for the MCP server and the global map" 'grep -Eq "^(ok|installed) +python " "$WORK/i1"'
+check "a Python for the global map" 'grep -Eq "^(ok|installed) +python " "$WORK/i1"'
 check "no network download attempted" '! grep -q "blocked a network download" "$WORK/i1"'
 check "no sg alias installed" '[[ ! -e "$CLAUDE_PLUGIN_DATA/bin/sg" ]]'
-check "iris-interop-dev runs, at the pinned version" 'runs iris-interop-dev'
 check "ascot runs, at the pinned version" 'runs ascot'
 check "ast-grep runs, at the pinned version" 'runs ast-grep'
 check "jq runs, at the pinned version" 'runs_jq'
@@ -68,7 +67,7 @@ before=$(listing)
 check "second run reports ok for all" '"$PLUGIN/scripts/setup.sh" >"$WORK/i2" 2>&1 && [[ $(grep -c "^ok" "$WORK/i2") -eq $((TOOLS + 1)) ]]'
 check "second run downloaded nothing" '[[ "$(listing)" == "$before" ]]'
 check "--check exits 0 when installed" '"$PLUGIN/scripts/setup.sh" --check >/dev/null 2>&1'
-check "--hook prints one ready line" '[[ "$("$PLUGIN/scripts/setup.sh" --hook)" == "iris-legacy kit: tools ready in "* ]]'
+check "--hook prints one ready line" '[[ "$("$PLUGIN/scripts/setup.sh" --hook)" == "iris-legacy: tools ready in "* ]]'
 
 # No jq on the machine: setup.sh reads the jq pin without jq (jq_pin), installs that jq first,
 # then the rest. jq_pin must read what jq reads, for every platform.

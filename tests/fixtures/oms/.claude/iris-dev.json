@@ -1,0 +1,5 @@
+{
+  "sourceDirs": ["src"],
+  "packs": ["legacy"],
+  "uploadOnSave": true
+}

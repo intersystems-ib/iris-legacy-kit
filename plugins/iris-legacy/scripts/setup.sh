@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the kit's pinned tools into the plugin's data directory, each one checked against the
+# Install the legacy pack's pinned tools into the plugin's data directory, each one checked against the
 # sha256 in versions.json: the IRIS and lint tools, and the jq and uv that the hooks, the MCP
 # server and the global map run on (one already on the PATH comes first for the scripts). Nothing
 # else is installed anywhere, except the Python uv downloads into its own directory when the
@@ -12,7 +12,7 @@
 # The data directory is $CLAUDE_PLUGIN_DATA. Claude Code sets it for plugin hooks; pass it
 # explicitly when running this by hand or from a skill.
 #
-# Layout: $CLAUDE_PLUGIN_DATA/bin/{iris-interop-dev,ascot,ast-grep,jq,uv} (.exe on Windows),
+# Layout: $CLAUDE_PLUGIN_DATA/bin/{ascot,ast-grep,jq,uv} (.exe on Windows),
 #         $CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz (the IRIS classes and routines ascot
 #         resolves against, from ascot's npm package of the pinned version),
 #         $CLAUDE_PLUGIN_DATA/grammars/tree-sitter-objectscript-<version>/, downloads in dl/.
@@ -23,12 +23,12 @@ case "$MODE" in install|--check|--hook) ;; *) echo "usage: $0 [--check|--hook]" 
 source "$(dirname "$0")/common.sh"
 VERSIONS="$KIT/versions.json"
 # jq first: the rest of this script reads versions.json with it.
-TOOLS="jq uv iris-interop-dev ascot ast-grep tree-sitter-objectscript"
+TOOLS="jq uv ascot ast-grep tree-sitter-objectscript"
 
 # In hook mode a failure must not block the session: say what is wrong in one line and exit 0.
 fail() {
   if [[ "$MODE" == --hook ]]; then
-    echo "iris-legacy kit: tools not ready ($1). Run /iris-legacy:setup for details."
+    echo "iris-legacy: tools not ready ($1). Run /iris-legacy:setup for details."
     exit 0
   fi
   echo "setup.sh: $1" >&2
@@ -100,8 +100,8 @@ installed() {  # the version a tool reports, or "" when it is not installed
   esac
 }
 
-# place FILE DEST: install an executable. Windows cannot replace a running .exe, and the MCP server
-# runs uv and iris-interop-dev, but it can rename one: the old file is moved aside and removed by a
+# place FILE DEST: install an executable. Windows cannot replace a running .exe (a lint hook can be
+# running ast-grep or ascot), but it can rename one: the old file is moved aside and removed by a
 # later run, once nothing runs it.
 place() {
   [[ -n "$WINDOWS" && -e "$2" ]] && mv -f "$2" "$2.old.$$" 2>/dev/null
@@ -139,7 +139,7 @@ install_tool() {
   fetch "$url" "$sha" "$file" || return 1
   tmp=$(mktemp -d "$DATA/.unpack.XXXXXX")
   case "$t" in
-    jq | iris-interop-dev) place "$file" "$BIN/$t$EXE" ;;
+    jq) place "$file" "$BIN/$t$EXE" ;;
     uv) unpack "$file" "$tmp" && place "$(find "$tmp" -name "uv$EXE" -type f | head -1)" "$BIN/uv$EXE" ;;
     ascot) unpack "$file" "$tmp" && place "$tmp/ascot$EXE" "$BIN/ascot$EXE" && install_declarations "$tmp" ;;
     ast-grep) unpack "$file" "$tmp" && place "$tmp/ast-grep$EXE" "$BIN/ast-grep$EXE" ;;
@@ -186,8 +186,8 @@ for t in $TOOLS; do
   [[ "$MODE" == --hook ]] || printf '%-10s %s %s\n' "$state" "$t" "$want"
 done
 
-# A Python for the MCP server's launcher (mcp.py) and the global map ($PY_REQ): uv takes one from
-# the machine, or downloads its own once, here rather than when the MCP server first starts.
+# A Python for the global map ($PY_REQ): uv takes one from the machine, or downloads its own once,
+# here rather than when the global map first runs.
 UV="$BIN/uv$EXE"
 if [[ -x "$UV" ]]; then
   if py=$("$UV" python find "$PY_REQ" 2>/dev/null) && [[ -n "$py" ]]; then
@@ -208,10 +208,6 @@ if [[ -n "$missing" ]]; then
   fail "missing or failed:$missing"
 fi
 if [[ "$MODE" == --hook ]]; then
-  echo "iris-legacy kit: tools ready in $BIN (${summary#, })."
-  # The MCP server starts with the session, so on the first one it found none of this yet.
-  case " $fresh " in *" uv "* | *" iris-interop-dev "* | *" python "*)
-    echo "Installed in this session:$fresh. The kit's IRIS MCP server started before them: in /mcp, reconnect plugin:iris-legacy:iris (or start a new session)." ;;
-  esac
+  echo "iris-legacy: tools ready in $BIN (${summary#, })."
 fi
 exit 0
