@@ -97,6 +97,8 @@ mv "$WORK/conf.json" "$PROJ/.claude/iris-legacy.json"
 mv "$PROJ/.claude/iris-dev.json" "$WORK/rt.json"
 echo '{"sourceDirs": ["src"]}' >"$PROJ/.claude/iris-legacy.json"
 lint src/rtn/OMORDL.mac;                 expect "an iris-legacy 0.x project, not migrated: the lint hook stays out of the way" 0
+RC=0; (cd "$PROJ" && HOME="$WORK/home" "$P/scripts/lint.sh" >"$WORK/out" 2>"$WORK/err") || RC=$?; OUT=$(cat "$WORK/out"); ERR=$(cat "$WORK/err")
+expect "an iris-legacy 0.x project: on-demand lint refuses, naming the bootstrap and init" 2 'not set up for the legacy pack' '/iris-dev:bootstrap, then /iris-legacy:init'
 mv "$WORK/rt.json" "$PROJ/.claude/iris-dev.json"; reset
 edit src/rtn/OMORDL.mac 's/^PRT ;/PRTHDR ;/'
 jq '.sourceDirs = ["elsewhere"]' "$PROJ/.claude/iris-dev.json" >"$WORK/c" && cp "$WORK/c" "$PROJ/.claude/iris-dev.json"

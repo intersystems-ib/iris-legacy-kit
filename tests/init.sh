@@ -125,6 +125,14 @@ check "no errors key when nothing was found" '[[ $(jq -c . "$P/.claude/iris-lega
 check "block: no error log section" '! blk | grep -q "application error log" && blk | grep -q "LABEL+n^RTN"'
 check "notes: the legacy pack is missing from iris-dev's packs, and upload is off" 'grep -q "^Note: .*does not list the legacy pack" "$WORK/n1" && grep -q "^Note: upload-on-save is off" "$WORK/n1"'
 
+echo "== write: a trap without %ETN"
+fresh noetn
+perl -0pi -e 's/(BACK|LOG)\^%ETN/QUIT/gi' "$P"/src/rtn/*.mac
+runtime
+"$B" write >/dev/null 2>&1
+check "the trap recorded, no log" '[[ $(jq -c .errors "$P/.claude/iris-legacy.json") == "{\"trap\":\"ERR^OMUTL\"}" ]]'
+check "block: no error log section without a log global" '! blk | grep -q "application error log"'
+
 echo "== refusals"
 fresh refuse
 runtime
