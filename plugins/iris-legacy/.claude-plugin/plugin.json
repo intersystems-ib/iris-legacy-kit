@@ -1,8 +1,8 @@
 {
   "name": "iris-legacy",
-  "displayName": "IRIS legacy kit",
-  "version": "0.9.0",
-  "description": "Claude Code for legacy InterSystems IRIS code (routines and globals): pinned tools, legacy-routine skills, and a compile-and-lint edit loop",
+  "displayName": "IRIS legacy pack",
+  "version": "1.0.0",
+  "description": "Skill pack for legacy InterSystems IRIS code (routines and globals): idioms, global map, characterization tests, lint. Runs on the iris-dev runtime.",
   "author": {
     "name": "Pierre-Yves Duquesnoy",
     "url": "https://github.com/intersystems-ib"
@@ -16,5 +16,8 @@
     "routines",
     "globals"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": [
+    "iris-dev"
+  ]
 }

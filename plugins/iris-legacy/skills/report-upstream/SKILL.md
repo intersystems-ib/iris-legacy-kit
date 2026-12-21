@@ -1,6 +1,6 @@
 ---
 name: report-upstream
-description: Capture a defect in one of the kit's tools (iris-interop-dev MCP tools and compile hook, ascot diagnostics, ast-grep, the tree-sitter-objectscript grammar, or the kit's own hooks, smell rules and scripts) with a generic synthetic repro, check it against known issues and for customer names, and file it where it belongs. Use when a tool gives a false positive or wrong data, crashes, or misbehaves; when the session-start message says findings are not filed yet; or when asked to report or file a tool problem.
+description: Capture a defect in one of the kit's tools (iris-interop-dev MCP tools, iris-dev's edit hooks and bootstrap, ascot diagnostics, ast-grep, the tree-sitter-objectscript grammar, or the kit's own hooks, smell rules and scripts) with a generic synthetic repro, check it against known issues and for customer names, and file it where it belongs. Use when a tool gives a false positive or wrong data, crashes, or misbehaves; when the session-start message says findings are not filed yet; or when asked to report or file a tool problem.
 ---
 
 # Report a tool defect
@@ -15,11 +15,12 @@ what its documentation says, however inconvenient.
 
 ## 1. Pin it down
 
-- Which tool, and which part of it: an MCP tool (`iris_doc`, `iris_execute`, ...) or the compile
-  hook is iris-interop-dev; a diagnostic code like `A6851` is ascot; a parse error is the
+- Which tool, and which part of it: an MCP tool (`iris_doc`, `iris_execute`, ...) or what the
+  binary answers to an edit hook is iris-interop-dev; iris-dev's hook scripts, bootstrap and
+  setup are `iris-dev`; a diagnostic code like `A6851` is ascot; a parse error is the
   grammar (tree-sitter-objectscript); a crash of `ast-grep scan` is ast-grep. The smell rules,
-  the ascot code filter, `setup.sh`, `post-edit.sh`, `lint.sh` and these skills are the kit
-  itself: tool `kit`. Claude Code's own problems go to `/feedback`, not here.
+  the ascot code filter, this pack's `setup.sh`, `lint.sh`, `init.sh` and these skills are the
+  legacy pack itself: tool `kit`. Claude Code's own problems go to `/feedback`, not here.
 - Reproduce it twice and note the exact command, what it printed, and what it should have done.
 
 ## 2. Write a generic repro

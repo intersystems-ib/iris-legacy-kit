@@ -1,42 +1,23 @@
-# Shared by the kit's hooks and scripts (sourced, not run): where the project, its kit config and
-# the pinned tools are.
+# Shared by the legacy pack's hooks and scripts (sourced, not run): where the project, its
+# configuration and the pinned tools are.
 #
-#   ROOT   the project root: $CLAUDE_PROJECT_DIR, else the current directory (symlinks resolved)
-#   CONF   the project's kit config, .claude/iris-legacy.json; a project without it is not a
-#          kit project, and the hooks leave it alone
-#   KIT    the plugin root (this script's parent directory)
-#   BIN    the tools installed by setup.sh, under $CLAUDE_PLUGIN_DATA; also last on the PATH, for
-#          the pinned jq and uv on a machine that has none
-#   EXE    the tools' file suffix: .exe on Windows, else empty
+#   ROOT     the project root: $CLAUDE_PROJECT_DIR, else the current directory (symlinks resolved)
+#   RUNTIME  iris-dev's runtime config, .claude/iris-dev.json: the source dirs come from it
+#   CONF     the legacy pack's config, .claude/iris-legacy.json, written by /iris-legacy:init; a
+#            project without both files is not a legacy-pack project, and the hooks leave it alone
+#   KIT      the plugin root (this script's parent directory)
+#   BIN      the tools installed by setup.sh, under $CLAUDE_PLUGIN_DATA; also last on the PATH, for
+#            the pinned jq and uv on a machine that has none
+#   EXE      the tools' file suffix: .exe on Windows, else empty
 #
-# Kit config, written by bootstrap.sh write (all keys optional except sourceDirs):
+# Legacy pack config (all keys optional):
 #   {
-#     "sourceDirs": ["src"],                                  ObjectScript the hooks upload and lint
-#     "environment": "docker" | "existing",                   where IRIS runs (bootstrap step 3)
-#     "tests": {"package": "App.Test"},                       the project's %UnitTest package
 #     "errors": {"trap": "ERR^APPUTL", "log": "^ERRORS"},     the error trap the code uses, its log
-#     "container": "app-iris",                                docker: the IRIS container
-#     "publish": [{"dir": "ui", "command": "scripts/ui.sh"}], run after an edit under dir
 #     "lint": {"ascot": true, "smells": true, "ascotCodes": ["A6851", ...],
-#              "ascotIris": ["decl/app.d.json"]},                   declarations asked first
-#     "toolset": "routines",                                  the MCP server's profile (mcp.py)
-#     "sourceControl": "client" | "none" | "server" | "ccr",  where source control lives
-#                                                             (bootstrap step 3; absent: client)
-#     "sync": {"match": ["App*"], "exclude": ["App.Old.*"]}   which IRIS documents the local copy
-#                                                             holds (none, server, ccr)
+#              "ascotIris": ["decl/app.d.json"]},             declarations ascot asks first
+#     "report": {"denyTerms": ["..."], "maxPerDay": 3}        the findings loop (report.sh)
 #   }
-#
-# sourceControl, and what the hooks do with it:
-#   client   git on the developer's machine; the files are the truth. On a shared instance an
-#            upload is checked: a document someone changed in IRIS since this copy last uploaded
-#            it is not overwritten (its IRIS version goes to $CONFLICTS).
-#   none     no source control at all; IRIS holds the truth, the files are a copy committed to git
-#            as its history. Before an edit the copy is refreshed from IRIS; a save never
-#            overwrites a version saved in IRIS since the copy was taken.
-#   server   source-control hooks in IRIS (a %Studio.SourceControl class); as none, and the copy
-#            stays out of git.
-#   ccr      InterSystems CCR (%Studio.SourceControl.ISC): as server, plus IRIS_INTEROP_SCM=ccr for
-#            the MCP server and the iris-interop-skills hooks.
+# The upload, compile and source-control handling of an edit belong to iris-dev's hooks.
 
 # Windows: the hooks run in Git Bash (Git for Windows), where Claude Code's paths (C:/Users/...)
 # become /c/Users/..., the form bash compares and globs. npath turns one back for a file that a
@@ -62,39 +43,20 @@ GRAMMAR_LIB=_binding.abi3.so
 [[ -n "$WINDOWS" ]] && GRAMMAR_LIB=_binding.pyd
 
 ROOT="$(cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null && pwd -P)"
+RUNTIME="$ROOT/.claude/iris-dev.json"
 CONF="$ROOT/.claude/iris-legacy.json"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BIN="${CLAUDE_PLUGIN_DATA:-/nonexistent}/bin"
 PATH="$PATH:$BIN"
 
-# conf JQ_FILTER: read the kit config; empty output when the key or the file is missing
+# conf JQ_FILTER: read the legacy pack config; empty output when the key or the file is missing
 conf() { [[ -f "$CONF" ]] && jq -r "$1 // empty" "$CONF" 2>/dev/null; }
 
-# source_dirs: the configured source directories, one per line, relative to ROOT
-source_dirs() { conf '.sourceDirs[]?'; }
+# pack_on: 0 when this is a legacy-pack project (both configs present)
+pack_on() { [[ -f "$CONF" && -f "$RUNTIME" ]]; }
 
-# The sync store (what IRIS version each local copy came from) and where an IRIS version that
-# could not be applied goes. Both are per developer and gitignored.
-SYNC_STORE=.claude/iris-legacy-sync.json
-CONFLICTS=.claude/iris-legacy-conflicts
-
-# scm_mode: the project's sourceControl, client when unset
-scm_mode() { local m; m=$(conf .sourceControl); echo "${m:-client}"; }
-
-# iris_truth: 0 when IRIS holds the truth (none, server, ccr)
-iris_truth() { case "$(scm_mode)" in none | server | ccr) return 0 ;; *) return 1 ;; esac; }
-
-# sync_flags: the arguments `iris-interop-dev hook post-edit` takes for this project, one per line.
-# Docker (one developer, client) needs none: the upload overwrites, as it always has.
-sync_flags() {
-  if iris_truth; then
-    printf '%s
-' --sync-store "$SYNC_STORE" --truth iris
-  elif [[ "$(conf .environment)" != docker ]]; then
-    printf '%s
-' --sync-store "$SYNC_STORE" --truth files
-  fi
-}
+# source_dirs: the project's source directories (iris-dev's sourceDirs), one per line, relative to ROOT
+source_dirs() { [[ -f "$RUNTIME" ]] && jq -r '.sourceDirs[]? // empty' "$RUNTIME" 2>/dev/null; }
 
 # in_dirs DIR LIST: 0 when DIR (absolute, resolved) is inside one of LIST (relative to ROOT)
 in_dirs() {

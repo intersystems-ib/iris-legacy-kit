@@ -1,6 +1,6 @@
 {
   "name": "iris-legacy-kit",
-  "description": "Claude Code kit for legacy InterSystems IRIS projects",
+  "description": "Frozen at iris-legacy 0.9.0. iris-legacy 1.0 and later, with the iris-dev runtime it depends on, are in the intersystems-ib marketplace: claude plugin marketplace add intersystems-ib/iris-dev",
   "owner": {
     "name": "Pierre-Yves Duquesnoy",
     "url": "https://github.com/intersystems-ib"
@@ -8,8 +8,13 @@
   "plugins": [
     {
       "name": "iris-legacy",
-      "source": "./plugins/iris-legacy",
-      "description": "Pinned tools, legacy-routine skills and the edit loop for routine-and-global IRIS code"
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/intersystems-ib/iris-legacy-kit.git",
+        "path": "plugins/iris-legacy",
+        "ref": "v0.9.0"
+      },
+      "description": "iris-legacy 0.9.0 (runtime and legacy skills in one plugin). To move to 1.0: add the intersystems-ib marketplace and run /iris-dev:bootstrap, which migrates the project"
     }
   ]
 }

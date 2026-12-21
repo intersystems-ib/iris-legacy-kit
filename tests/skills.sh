@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # K4 skill tests. The global map behind map-globals: its summary of the OMS fixture matches the
 # golden output, one global can be selected, JSON parses, globals in macro arguments are mapped.
-# The characterize template: it compiles, and its Capture and Drive helpers work, in the OMS demo's
-# IRIS when its Atelier REST answers (as throwaway ZZ* probes, deleted again). Prints PASS/FAIL per
-# check.
+# The characterize template: it compiles, and its Capture and Drive helpers work, in an IRIS
+# container with the OMS fixture loaded in namespace OMS, only when asked:
+# IRIS_LEGACY_TEST_CONTAINER=<container> (throwaway ZZ* probes, deleted again). Prints PASS/FAIL
+# per check.
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN="$KIT/plugins/iris-legacy"
@@ -41,15 +42,12 @@ fi
 CLAUDE_PLUGIN_DATA="$WORK/empty" "$GM" --summary >"$WORK/e.out" 2>&1; rc=$?
 check "no grammar installed: says to run setup" '[[ $rc != 0 ]] && grep -q "iris-legacy:setup" "$WORK/e.out"'
 
-echo "== characterize template (live IRIS)"
-# The probe's session ends at once (IRISLogout=end): an open session holds a connection on the
-# user's licence unit until it ends or times out.
-JAR="$WORK/atelier.jar"
-probe=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -c "$JAR" -K - http://localhost:46080/api/atelier/ <<<'user = "_SYSTEM:SYS"')
-grep -qs CSPSESSIONID "$JAR" && curl -s -o /dev/null --max-time 5 -b "$JAR" "http://localhost:46080/api/atelier/?IRISLogout=end"
-if [[ $probe != 200 ]] ||
-   ! docker exec oms-iris true 2>/dev/null; then
-  skip "template (the OMS demo's IRIS does not answer)"
+echo "== characterize template (live IRIS, only when asked)"
+C="${IRIS_LEGACY_TEST_CONTAINER:-}"
+if [[ -z "$C" ]]; then
+  skip "template (set IRIS_LEGACY_TEST_CONTAINER to an IRIS container with the OMS fixture in namespace OMS)"
+elif ! docker exec "$C" true 2>/dev/null; then
+  check "IRIS_LEGACY_TEST_CONTAINER=$C runs" false
 else
   T="$PLUGIN/skills/characterize/Template.cls"
   sed 's/^Class App.Test.Legacy.RtnCharacterization Extends/Class ZZKit.CharTemplate Extends/' "$T" >"$WORK/ZZKit.CharTemplate.cls"
@@ -57,8 +55,8 @@ else
     sed 's/^Class App.Test.Legacy.RtnCharacterization Extends/Class ZZKit.CharProbe Extends/' >"$WORK/ZZKit.CharProbe.cls"
   printf 'ClassMethod DriveProbe()\n{\n    set U = "^"\n    do ^ZZKITCAP\n}\n\n}\n' >>"$WORK/ZZKit.CharProbe.cls"
   printf 'ROUTINE ZZKITCAP\nZZKITCAP ; kit probe, deleted again by tests/skills.sh\n write "header",!\n read x write "got:",x,!\n read y write "got:",y,!\n quit\nOUT write "line1",!,"line2" quit\nERR write "before",! set x=1/0 quit\n' >"$WORK/ZZKITCAP.mac"
-  for f in ZZKit.CharTemplate.cls ZZKit.CharProbe.cls ZZKITCAP.mac; do docker cp -q "$WORK/$f" "oms-iris:/tmp/$f"; done
-  docker exec -i oms-iris iris session IRIS -U OMS >"$WORK/t.out" 2>&1 <<'EOS'
+  for f in ZZKit.CharTemplate.cls ZZKit.CharProbe.cls ZZKITCAP.mac; do docker cp -q "$WORK/$f" "$C:/tmp/$f"; done
+  docker exec -i "$C" iris session IRIS -U OMS >"$WORK/t.out" 2>&1 <<'EOS'
 set sc=$system.OBJ.Load("/tmp/ZZKITCAP.mac","ck-d") write "R:",$system.Status.IsOK(sc),!
 set sc=$system.OBJ.Load("/tmp/ZZKit.CharTemplate.cls","ck-d") write "T:",$system.Status.IsOK(sc),!
 set sc=$system.OBJ.Load("/tmp/ZZKit.CharProbe.cls","ck-d") write "P:",$system.Status.IsOK(sc),!
@@ -70,7 +68,7 @@ do $system.OBJ.Delete("ZZKit.CharTemplate","-d"),$system.OBJ.Delete("ZZKit.CharP
 write "GONE:",'##class(%Dictionary.ClassDefinition).%ExistsId("ZZKit.CharTemplate"),'##class(%Dictionary.ClassDefinition).%ExistsId("ZZKit.CharProbe"),'##class(%Routine).Exists("ZZKITCAP.MAC"),!
 halt
 EOS
-  docker exec -u root oms-iris rm -f /tmp/ZZKit.CharTemplate.cls /tmp/ZZKit.CharProbe.cls /tmp/ZZKITCAP.mac
+  docker exec -u root "$C" rm -f /tmp/ZZKit.CharTemplate.cls /tmp/ZZKit.CharProbe.cls /tmp/ZZKITCAP.mac
   check "the template compiles" 'grep -q "^T:1" "$WORK/t.out" && grep -q "^R:1" "$WORK/t.out" && grep -q "^P:1" "$WORK/t.out"'
   check "Capture returns the printed lines" 'grep -qxF "CAPTURE:line1|line2#" "$WORK/t.out"'
   check "Capture reports an error in the label" 'grep -qF "CAPERR:before|<<DIVIDE> ERR^ZZKITCAP>#" "$WORK/t.out"'
