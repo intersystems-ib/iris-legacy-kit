@@ -56,8 +56,10 @@ test package (rename the class and the file), keep its helpers, replace the exam
    must pass. A test that fails here has the expected value wrong, not the code.
 2. Make one deliberate behaviour change in the routine, for example move a line across the
    target of a `LABEL+n`, change a loop bound from `>` to `'<`, or drop a piece. At least one
-   test must fail. Undo it (`git checkout -- FILE`; the hook recompiles). Try two or three
-   different changes; note which test caught each.
+   test must fail. Undo it with the editor, the way you made it (an Edit back to the original
+   text), so the edit hook puts the original back into IRIS. A `git checkout` or any change made
+   from the shell restores the file only: the hook never sees it, and IRIS goes on running the
+   changed code. Try two or three different changes; note which test caught each.
 3. If a change goes uncaught, add the missing test before going on.
 
 ## 4. Change, one step at a time
