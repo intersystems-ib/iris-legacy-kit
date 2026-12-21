@@ -33,9 +33,14 @@ Reading the results:
 - ascot lines are filtered to codes that were accurate on legacy code. Treat them as real.
 - ascot knows IRIS's own classes and routines from the declarations the kit pins (IRIS Community,
   `%SYS`), and the project's from its source dirs. Calls to `%` routines are not reported (site
-  routines such as `^%ZSTART` live on the instance only). A class `%SYS` lacks, such as `Ens.*` or
-  `HS.*`, is reported missing (A8061); for such projects, point `lint.ascotIris` at a declarations
-  file made with `ascot declare` against the development instance, or drop A8061 from the codes.
+  routines such as `^%ZSTART` live on the instance only). IRIS's library classes, which `%SYS`
+  lacks (`Ens*`, `HS*`, `CSPX`, `SchemaMap`), and the macros of their include files are not
+  checked: their uses are left out of the report and counted in one line ("ascot did not check N
+  use(s) of IRIS library classes"), which never blocks. To check them, make a declarations file of
+  the development namespace and list it in `lint.ascotIris`:
+  `ascot declare --iris http://USER:PASSWORD@HOST:PORT --iris-namespace NS decl/ns.d.json` (the
+  password is on the command line while it runs; keep the file out of git, it is large). With a
+  declarations file of its own, the project's report leaves nothing out.
 - "Static check incomplete: ascot did not run" is a tool problem, not the code's: run
   `/iris-legacy:setup`.
 - Smells are legal code that is risky to change, not bugs to fix. Do not clean up smells outside

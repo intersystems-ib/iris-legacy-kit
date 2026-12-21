@@ -49,17 +49,51 @@ ascot_run() {
      --format "$1" "${dirs[@]}" >"$WORK/out" 2>"$WORK/err")
 }
 
+# IRIS's library packages (interoperability, health), which the pack's declarations (IRIS
+# Community, %SYS) do not hold. Without the project's own declarations (lint.ascotIris), ascot
+# reports every use of them as a missing class, and every macro their include files define as
+# undefined, in each file that uses them: on a project with the interop pack, after every edit.
+LIB_RE='(Ens[A-Za-z]*|HS[A-Za-z]*|CSPX|SchemaMap)'
+
+# lib_files: the source files that use a library class or include file, as a JSON array of paths
+# relative to ROOT (ascot's own form); [] when the project has its own declarations.
+lib_files() {
+  local d dirs=()
+  [[ -n "$(conf '.lint.ascotIris[]?')" ]] && { echo '[]'; return; }
+  while IFS= read -r d; do [[ -n "$d" && -d "$ROOT/$d" ]] && dirs+=("$d"); done <<<"$(source_dirs)"
+  ((${#dirs[@]})) || { echo '[]'; return; }
+  (cd "$ROOT" && grep -rlE "(^|[^A-Za-z0-9.%])$LIB_RE\.[A-Za-z%]|^[[:space:]]*Include(Generator)?[[:space:]].*(Ens|HS)" \
+     --include='*.cls' --include='*.mac' --include='*.int' --include='*.inc' "${dirs[@]}" 2>/dev/null) | jq -Rn '[inputs]'
+}
+
 # ascot_filtered: one line per kept diagnostic, "error: path:line:col - message [CODE]"; nothing
 # when ascot is off or not installed. When ascot did not run, returns 2 and says why on stderr.
+# The library diagnostics it leaves out (see LIB_RE) are counted in $WORK/lib.
 ascot_filtered() {
+  : >"$WORK/lib"
   ascot_ready || return 0
   ascot_run lsp; [[ $? == 3 ]] && return 0
   if ! jq -e '.files | type == "array"' "$WORK/out" >/dev/null 2>&1; then
     echo "ascot did not run: $(head -3 "$WORK/err" | tr '\n' ' ')" >&2
     return 2
   fi
-  jq -r "$JQ_KEEP"' .files[] | .uri as $u | .diagnostics[] | select(keep(.code; .message))
+  local lib; lib=$(lib_files)
+  local LIB_JQ='def lib($code; $msg; $u):
+      ($libfiles | length) > 0 and
+      ((($code == "A8061" or $code == "A3139") and ($msg | test("[Cc]lass .'"$LIB_RE"'\\.")))
+       or ($code == "A2797" and (($u | gsub("\\\\"; "/")) as $p | $libfiles | index([$p]) != null)));'
+  jq -r --argjson libfiles "$lib" "$JQ_KEEP $LIB_JQ"' [.files[] | .uri as $u | .diagnostics[]
+      | select(keep(.code; .message) and lib(.code; .message; $u))] | length' "$WORK/out" >"$WORK/lib"
+  jq -r --argjson libfiles "$lib" "$JQ_KEEP $LIB_JQ"' .files[] | .uri as $u | .diagnostics[]
+    | select(keep(.code; .message) and (lib(.code; .message; $u) | not))
     | "\(.severity | ascii_downcase): \($u):\(.range.start.line + 1):\(.range.start.character + 1) - \(.message) [\(.code)]"' "$WORK/out"
+}
+
+# lib_note: the line that says what was left out, or nothing
+lib_note() {
+  local n; n=$(cat "$WORK/lib" 2>/dev/null)
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || return 0
+  echo "ascot did not check $n use(s) of IRIS library classes and their macros (Ens*, HS*): its declarations are IRIS Community's %SYS. To check them, list a declarations file of the development namespace in lint.ascotIris (/iris-legacy:lint says how)."
 }
 
 sg_json() { "$SG" scan -c "$CFG" --custom-languages allow --json=compact "$1" 2>/dev/null \
@@ -94,6 +128,7 @@ case "${1:-}" in
     pack_on || { echo "lint.sh: $ROOT is not set up for the legacy pack (.claude/iris-dev.json and .claude/iris-legacy.json; run /iris-dev:bootstrap, then /iris-legacy:init)" >&2; exit 2; }
     out=$(ascot_filtered); rc=$?
     [[ -n "$out" ]] && echo "$out"
+    lib_note
     if smells_ready; then
       CFG=$(sg_config)
       dirs=(); while IFS= read -r d; do [[ -n "$d" ]] && dirs+=("$d"); done <<<"$(source_dirs)"
@@ -129,12 +164,17 @@ case "$file" in
     fi ;;
 esac
 fail=$(cat "$WORK/fail")
+note=$(lib_note)
 if [[ -z "$msg" ]]; then
-  # ascot failing is a tool problem, not the edit's: say so as context, without blocking.
-  [[ -n "$fail" ]] && jq -nc --arg m "Static check incomplete: $fail Run /iris-legacy:setup, or the iris-legacy:report-upstream skill if it persists." \
-    '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
+  # ascot failing is a tool problem, not the edit's: say so as context, without blocking. The
+  # library note is context too, and only once per session would be better; it is one line.
+  ctx=""
+  [[ -n "$fail" ]] && ctx="Static check incomplete: $fail Run /iris-legacy:setup, or the iris-legacy:report-upstream skill if it persists."
+  [[ -n "$note" ]] && ctx+="${ctx:+ }$note"
+  [[ -n "$ctx" ]] && jq -nc --arg m "$ctx" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
   exit 0
 fi
+[[ -n "$note" ]] && msg+="($note)"$'\n'
 [[ -n "$fail" ]] && msg+="(Static check incomplete: $fail)"$'\n'
 printf '%s' "$msg" >&2
 exit 2

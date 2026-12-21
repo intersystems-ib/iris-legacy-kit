@@ -113,6 +113,48 @@ lint src/rtn/OMORDL.mac;                 expect "ascot failing is a note, not a 
 RC=0; (cd "$PROJ" && HOME="$WORK/home" "$P/scripts/lint.sh" >"$WORK/out" 2>"$WORK/err") || RC=$?; OUT=$(cat "$WORK/out"); ERR=$(cat "$WORK/err")
 expect "lint.sh exits 2 when ascot did not run" 2 'ascot did not run'
 reset
+# IRIS's library classes (Ens*, HS*) are not in the pack's declarations: without the project's
+# own, their uses are left out and counted, and a real error beside them still blocks.
+mkdir -p "$PROJ/src/cls/HOSP/BO"
+# (ascot checks no body of a method whose signature names a class it cannot find: the real error
+# and the macros are in methods of their own.)
+cat >"$PROJ/src/cls/HOSP/BO/Cust.cls" <<'EOF'
+Class HOSP.BO.Cust Extends Ens.BusinessOperation
+{
+
+Method OnMessage(pReq As EnsLib.HL7.Message, Output pResp As Ens.Response) As %Status
+{
+    Quit ..Check(pReq.GetValueAt("PID:3.1"))
+}
+
+Method Check(mrn As %String) As %Status
+{
+    $$$LOGINFO("customer")
+    If mrn = "" Quit $$$ERROR($$$EnsErrGeneral, "no MRN")
+    Quit $$$OK
+}
+
+ClassMethod Make() As %RegisteredObject
+{
+    Quit ##class(Nope.Gone).%New()
+}
+
+}
+EOF
+lint src/cls/HOSP/BO/Cust.cls;            expect "library uses left out, a real missing class still blocks" 2 "Nope\.Gone.*A8061" 'did not check [1-9][0-9]* use\(s\) of IRIS library classes'
+lacks() { if grep -qE -- "$2" <<<"$OUT"$'\n'"$ERR"; then echo "FAIL $1"; fails=$((fails + 1)); else echo "PASS $1"; fi; }
+lacks "no report of EnsLib, EnsErrGeneral or LOGINFO" "EnsLib\.HL7\.Message'|'EnsErrGeneral'|'LOGINFO'"
+edit src/cls/HOSP/BO/Cust.cls 's/Nope\.Gone/%Library.RegisteredObject/'
+lint src/cls/HOSP/BO/Cust.cls;            expect "library uses only: a note, not a block" 0 'additionalContext.*did not check [1-9][0-9]* use'
+mkdir -p "$PROJ/src/cls/HOSP/Util"
+printf 'Class HOSP.Util.Plain Extends %%RegisteredObject\n{\n\nClassMethod X() As %%Status\n{\n    Quit $$$NOPEMACRO\n}\n\n}\n' >"$PROJ/src/cls/HOSP/Util/Plain.cls"
+lint src/cls/HOSP/Util/Plain.cls;         expect "an undefined macro in a file that uses no library class still blocks" 2 "Plain\.cls:.*NOPEMACRO.*A2797"
+rm -f "$PROJ/src/cls/HOSP/Util/Plain.cls"
+edit src/cls/HOSP/BO/Cust.cls 's/%Library\.RegisteredObject\)/Nope.Gone)/'
+jq --arg d "$CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz" '.lint.ascotIris = [$d]' "$PROJ/.claude/iris-legacy.json" >"$WORK/c" && cp "$WORK/c" "$PROJ/.claude/iris-legacy.json"
+lint src/cls/HOSP/BO/Cust.cls;            expect "with the project's own declarations nothing is left out" 2 "(EnsLib\.HL7\.Message'|'LOGINFO'|'EnsErrGeneral')" "Nope\.Gone"
+lacks "and no note" 'did not check'
+reset
 
 echo "== SARIF"
 sarif() { RC=0; (cd "$PROJ" && HOME="$WORK/home" "$P/scripts/lint.sh" --sarif >"$WORK/out" 2>"$WORK/err") || RC=$?; OUT=$(cat "$WORK/out"); ERR=$(cat "$WORK/err"); }
