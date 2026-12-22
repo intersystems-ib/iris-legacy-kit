@@ -31,7 +31,7 @@ PROJ="$(cd "$PROJ" && pwd -P)"
 export CLAUDE_PROJECT_DIR="$PROJ"
 
 fails=0
-payload() { jq -nc --arg f "$1" '{tool_name: "Edit", tool_input: {file_path: $f}}'; }
+payload() { jq -nc --arg f "$1" --arg s "${SID:-}" '{tool_name: "Edit", tool_input: {file_path: $f}} + (if $s == "" then {} else {session_id: $s} end)'; }
 # HOME is a scratch directory: ascot keeps what it downloads in ~/.ascot, so an empty one at the
 # end shows that it read the pinned declarations and fetched nothing.
 mkdir -p "$WORK/home"
@@ -112,6 +112,55 @@ jq '.lint.ascotIris = ["missing.d.json"]' "$PROJ/.claude/iris-legacy.json" >"$WO
 lint src/rtn/OMORDL.mac;                 expect "ascot failing is a note, not a block" 0 'Static check incomplete: ascot did not run: .*missing\.d\.json'
 RC=0; (cd "$PROJ" && HOME="$WORK/home" "$P/scripts/lint.sh" >"$WORK/out" 2>"$WORK/err") || RC=$?; OUT=$(cat "$WORK/out"); ERR=$(cat "$WORK/err")
 expect "lint.sh exits 2 when ascot did not run" 2 'ascot did not run'
+reset
+# IRIS's library classes (Ens*, HS*) are not in the pack's declarations: without the project's
+# own, their uses are left out and counted, and a real error beside them still blocks.
+mkdir -p "$PROJ/src/cls/HOSP/BO"
+# (ascot checks no body of a method whose signature names a class it cannot find: the real error
+# and the macros are in methods of their own.)
+cat >"$PROJ/src/cls/HOSP/BO/Cust.cls" <<'EOF'
+Class HOSP.BO.Cust Extends Ens.BusinessOperation
+{
+
+Method OnMessage(pReq As EnsLib.HL7.Message, Output pResp As Ens.Response) As %Status
+{
+    Quit ..Check(pReq.GetValueAt("PID:3.1"))
+}
+
+Method Check(mrn As %String) As %Status
+{
+    $$$LOGINFO("customer")
+    If mrn = "" Quit $$$ERROR($$$EnsErrGeneral, "no MRN")
+    Quit $$$OK
+}
+
+ClassMethod Make() As %RegisteredObject
+{
+    Quit ##class(Nope.Gone).%New()
+}
+
+}
+EOF
+lint src/cls/HOSP/BO/Cust.cls;            expect "library uses left out, a real missing class still blocks" 2 "Nope\.Gone.*A8061" 'did not check [1-9][0-9]* use\(s\) of IRIS library classes'
+lacks() { if grep -qE -- "$2" <<<"$OUT"$'\n'"$ERR"; then echo "FAIL $1"; fails=$((fails + 1)); else echo "PASS $1"; fi; }
+lacks "no report of EnsLib, EnsErrGeneral or LOGINFO" "EnsLib\.HL7\.Message'|'EnsErrGeneral'|'LOGINFO'"
+edit src/cls/HOSP/BO/Cust.cls 's/Nope\.Gone/%Library.RegisteredObject/'
+lint src/cls/HOSP/BO/Cust.cls;            expect "library uses only: a note, not a block" 0 'additionalContext.*did not check [1-9][0-9]* use'
+# Once per session: the same note on every save was noise (campaign B3).
+rm -f "$CLAUDE_PLUGIN_DATA/lint-note-session"
+SID=s1 lint src/cls/HOSP/BO/Cust.cls;     expect "a session's first save: the note" 0 'additionalContext.*did not check [1-9][0-9]* use'
+SID=s1 lint src/cls/HOSP/BO/Cust.cls;     expect "its second save: no output at all" 0
+lacks "... and no note" 'did not check'
+SID=s2 lint src/cls/HOSP/BO/Cust.cls;     expect "another session: the note again" 0 'additionalContext.*did not check [1-9][0-9]* use'
+rm -f "$CLAUDE_PLUGIN_DATA/lint-note-session"
+mkdir -p "$PROJ/src/cls/HOSP/Util"
+printf 'Class HOSP.Util.Plain Extends %%RegisteredObject\n{\n\nClassMethod X() As %%Status\n{\n    Quit $$$NOPEMACRO\n}\n\n}\n' >"$PROJ/src/cls/HOSP/Util/Plain.cls"
+lint src/cls/HOSP/Util/Plain.cls;         expect "an undefined macro in a file that uses no library class still blocks" 2 "Plain\.cls:.*NOPEMACRO.*A2797"
+rm -f "$PROJ/src/cls/HOSP/Util/Plain.cls"
+edit src/cls/HOSP/BO/Cust.cls 's/%Library\.RegisteredObject\)/Nope.Gone)/'
+jq --arg d "$CLAUDE_PLUGIN_DATA/ascot/declarations.d.json.gz" '.lint.ascotIris = [$d]' "$PROJ/.claude/iris-legacy.json" >"$WORK/c" && cp "$WORK/c" "$PROJ/.claude/iris-legacy.json"
+lint src/cls/HOSP/BO/Cust.cls;            expect "with the project's own declarations nothing is left out" 2 "(EnsLib\.HL7\.Message'|'LOGINFO'|'EnsErrGeneral')" "Nope\.Gone"
+lacks "and no note" 'did not check'
 reset
 
 echo "== SARIF"
