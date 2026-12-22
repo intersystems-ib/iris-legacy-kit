@@ -31,7 +31,7 @@ PROJ="$(cd "$PROJ" && pwd -P)"
 export CLAUDE_PROJECT_DIR="$PROJ"
 
 fails=0
-payload() { jq -nc --arg f "$1" '{tool_name: "Edit", tool_input: {file_path: $f}}'; }
+payload() { jq -nc --arg f "$1" --arg s "${SID:-}" '{tool_name: "Edit", tool_input: {file_path: $f}} + (if $s == "" then {} else {session_id: $s} end)'; }
 # HOME is a scratch directory: ascot keeps what it downloads in ~/.ascot, so an empty one at the
 # end shows that it read the pinned declarations and fetched nothing.
 mkdir -p "$WORK/home"
@@ -146,6 +146,13 @@ lacks() { if grep -qE -- "$2" <<<"$OUT"$'\n'"$ERR"; then echo "FAIL $1"; fails=$
 lacks "no report of EnsLib, EnsErrGeneral or LOGINFO" "EnsLib\.HL7\.Message'|'EnsErrGeneral'|'LOGINFO'"
 edit src/cls/HOSP/BO/Cust.cls 's/Nope\.Gone/%Library.RegisteredObject/'
 lint src/cls/HOSP/BO/Cust.cls;            expect "library uses only: a note, not a block" 0 'additionalContext.*did not check [1-9][0-9]* use'
+# Once per session: the same note on every save was noise (campaign B3).
+rm -f "$CLAUDE_PLUGIN_DATA/lint-note-session"
+SID=s1 lint src/cls/HOSP/BO/Cust.cls;     expect "a session's first save: the note" 0 'additionalContext.*did not check [1-9][0-9]* use'
+SID=s1 lint src/cls/HOSP/BO/Cust.cls;     expect "its second save: no output at all" 0
+lacks "... and no note" 'did not check'
+SID=s2 lint src/cls/HOSP/BO/Cust.cls;     expect "another session: the note again" 0 'additionalContext.*did not check [1-9][0-9]* use'
+rm -f "$CLAUDE_PLUGIN_DATA/lint-note-session"
 mkdir -p "$PROJ/src/cls/HOSP/Util"
 printf 'Class HOSP.Util.Plain Extends %%RegisteredObject\n{\n\nClassMethod X() As %%Status\n{\n    Quit $$$NOPEMACRO\n}\n\n}\n' >"$PROJ/src/cls/HOSP/Util/Plain.cls"
 lint src/cls/HOSP/Util/Plain.cls;         expect "an undefined macro in a file that uses no library class still blocks" 2 "Plain\.cls:.*NOPEMACRO.*A2797"

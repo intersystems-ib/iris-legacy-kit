@@ -141,7 +141,9 @@ esac
 
 # Hook mode.
 pack_on || exit 0
-file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null)
+input=$(cat)
+file=$(jq -r '.tool_input.file_path // empty' <<<"$input" 2>/dev/null)
+sid=$(jq -r '.session_id // empty' <<<"$input" 2>/dev/null)
 case "$file" in *.cls|*.mac|*.int|*.inc) ;; *) exit 0 ;; esac
 file=$(upath "$file")
 dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || exit 0
@@ -165,9 +167,16 @@ case "$file" in
 esac
 fail=$(cat "$WORK/fail")
 note=$(lib_note)
+# The library note is said once per session: it is the same on every save (a campaign run got it
+# on each one). The session it was last said in is kept with the plugin's data; with no session id
+# (a run by hand) it is always said.
+shown="${CLAUDE_PLUGIN_DATA:-/nonexistent}/lint-note-session"
+if [[ -n "$note" && -n "$sid" ]]; then
+  if [[ "$(cat "$shown" 2>/dev/null)" == "$sid" ]]; then note=""; else printf '%s\n' "$sid" >"$shown" 2>/dev/null; fi
+fi
 if [[ -z "$msg" ]]; then
   # ascot failing is a tool problem, not the edit's: say so as context, without blocking. The
-  # library note is context too, and only once per session would be better; it is one line.
+  # library note is context too.
   ctx=""
   [[ -n "$fail" ]] && ctx="Static check incomplete: $fail Run /iris-legacy:setup, or the iris-legacy:report-upstream skill if it persists."
   [[ -n "$note" ]] && ctx+="${ctx:+ }$note"
