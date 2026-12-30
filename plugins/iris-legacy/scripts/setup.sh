@@ -119,15 +119,21 @@ unpack() {  # unpack ARCHIVE DIR: a .tar.gz, or a .zip or .whl
 # install_declarations TMPDIR: the pre-built IRIS declarations ascot reads with --iris FILE. They
 # come from ascot's npm package of the pinned version, which never changes once published; the
 # release asset ascot itself downloads into ~/.ascot is replaced in place when upstream rebuilds it.
+# The file is the one the package's own lib/declarations.js exports (`new URL("./<file>", …)`), not
+# a name guessed from a pattern: 0.8 renamed it from <release>.d.json.gz to <release>.ascot.decls,
+# byte for byte the same file.
 install_declarations() {
-  local url sha f d
+  local url sha f lib name d
   url=$(pin ascot decl_url); sha=$(pin ascot decl_sha512)
   [[ -n "$url" && -n "$sha" ]] || { echo "no ascot declarations pinned" >&2; return 1; }
   f="$DL/$(basename "$url")"
   fetch "$url" "$sha" "$f" || return 1
   mkdir -p "$1/npm" && tar xzf "$f" -C "$1/npm" package/lib || return 1
-  d=$(find "$1/npm/package/lib" -maxdepth 1 -name '*.d.json.gz' | head -2)
-  [[ -f "$d" ]] || { echo "not one declarations file in $(basename "$url")" >&2; return 1; }
+  lib="$1/npm/package/lib"
+  name=$(sed -n 's|.*new URL("\./\([^"/]*\)".*|\1|p' "$lib/declarations.js" 2>/dev/null | head -1)
+  d="$lib/$name"
+  [[ -n "$name" && -f "$d" ]] ||
+    { echo "no declarations file named by package/lib/declarations.js in $(basename "$url")" >&2; return 1; }
   install -m 644 "$d" "$DATA/ascot/declarations.d.json.gz" && echo "$sha" >"$DATA/ascot/declarations.sha512"
 }
 
