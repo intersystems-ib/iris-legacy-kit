@@ -1,7 +1,7 @@
 {
   "name": "iris-legacy",
   "displayName": "IRIS legacy pack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Skill pack for legacy InterSystems IRIS code (routines and globals): idioms, global map, characterization tests, lint. Runs on the iris-dev runtime.",
   "author": {
     "name": "Pierre-Yves Duquesnoy",
