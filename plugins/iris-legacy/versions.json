@@ -1,33 +1,33 @@
 {
   "ascot": {
-    "version": "0.7.0",
+    "version": "0.8.2",
     "issues": "intersystems-community/ascot",
     "url": "https://github.com/intersystems-community/ascot/releases/download/v{version}/{asset}",
     "assets": {
       "darwin-arm64": {
         "name": "ascot-cli-universal-apple-darwin.tar.gz",
-        "sha256": "43f0cc92da3b9bb9065dd13eaa0375685d0dfa0750b45dab5ba9b49d71f98ccc"
+        "sha256": "48d2b4d99295363428606887b5390607843990ee72028849d478b88f61e4540b"
       },
       "darwin-x86_64": {
         "name": "ascot-cli-universal-apple-darwin.tar.gz",
-        "sha256": "43f0cc92da3b9bb9065dd13eaa0375685d0dfa0750b45dab5ba9b49d71f98ccc"
+        "sha256": "48d2b4d99295363428606887b5390607843990ee72028849d478b88f61e4540b"
       },
       "linux-x86_64": {
         "name": "ascot-cli-x86_64-unknown-linux-gnu.tar.gz",
-        "sha256": "97f833bbc083c8f298ce1d5c0d71d6eb055f447713d2d0f4cdbc52d31ce49a87"
+        "sha256": "8df0f5636cd0c2ab00da0cde1b45ffe22ff9a83e22069642d72117749fb82060"
       },
       "linux-aarch64": {
         "name": "ascot-cli-aarch64-unknown-linux-gnu.tar.gz",
-        "sha256": "678aa82e5cd9d7c0740279e058283d7a0663fb3b06282423394b6c53cae15f8a"
+        "sha256": "73a8b9ffb977d3ba4ff98b96c0c592b65b056691c58bf7bfa5375a3d832d72a0"
       },
       "windows-x86_64": {
         "name": "ascot-cli-x86_64-pc-windows-msvc.zip",
-        "sha256": "26ee1630e728099531ae935a68797abfbebb1b108b632d30eb26033c28703f18"
+        "sha256": "dd387c22dd8d581f9f990e94a149b01a46aee9e85c6c1b196ff67c414a86b5db"
       }
     },
     "declarations": {
       "url": "https://registry.npmjs.org/@intersystems-community/ascot/-/ascot-{version}.tgz",
-      "sha512": "3cd35d3b33a8121de87d16d583ec43d200197dca3cd674669b34a55627e90726561e1069c6ca899ae607a193224f82ef3faf29c63030fcab4db773c978f8505a"
+      "sha512": "13187dfb8f02f206bbc37500ac6d4fa9ad07f1c56f4089682a0c526227010894a548c3ec943c71b5f91e19ed65c39297009c66a454e7fb0f5f43474c9e4b92de"
     }
   },
   "ast-grep": {
